@@ -25,7 +25,7 @@ const Collaboration = () => {
     const location = useLocation();
     const { user, backendUrl, generateImage, enhancePrompt, token } = useContext(AppContext);
     
-    // Standard Result.jsx States
+    // Standard States
     const [input, setInput] = useState(location.state?.initialPrompt || "");
     const [enhancedPrompt, setEnhancedPrompt] = useState("");
     const [selectedTags, setSelectedTags] = useState([]);
@@ -38,8 +38,50 @@ const Collaboration = () => {
     const [activeUsers, setActiveUsers] = useState([]);
     const [activities, setActivities] = useState([]);
     const [roomGallery, setRoomGallery] = useState([]);
+    const [generatingStatus, setGeneratingStatus] = useState("");
     
+    // Ref Declaration
     const socketRef = useRef(null);
+
+    // --- REAL-TIME NOTIFICATION HELPERS ---
+    const playChime = () => {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(587.33, ctx.currentTime); 
+            osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12); 
+
+            gain.gain.setValueAtTime(0.08, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.12);
+        } catch (e) {
+            // Silently catch audio context restrictions
+        }
+    };
+
+    const notifyTab = (message) => {
+        if (document.hidden) {
+            document.title = `🔔 ${message}`;
+        }
+    };
+
+    // Reset tab title on focus
+    useEffect(() => {
+        const handleFocus = () => {
+            document.title = "Collaboration Room";
+        };
+        window.addEventListener("focus", handleFocus);
+        return () => window.removeEventListener("focus", handleFocus);
+    }, []);
 
     // Fetch Room's Dedicated Gallery
     const fetchRoomGallery = useCallback(async () => {
@@ -51,7 +93,7 @@ const Collaboration = () => {
         }
     }, [backendUrl, roomId, token]);
 
-    // Socket Initialization
+    // Socket Initialization & Event Handlers
     useEffect(() => {
         if (!user) {
             toast.error("Please login to join a collaboration room.");
@@ -59,12 +101,12 @@ const Collaboration = () => {
             return;
         }
 
-        void Promise.resolve().then(() => fetchRoomGallery());
+        void fetchRoomGallery();
         socketRef.current = io(backendUrl);
         socketRef.current.emit("join_room", { roomId, userName: user.name });
 
         socketRef.current.on("room_state", ({ prompt, users, message }) => {
-            if (prompt && !input) setInput(prompt); // Catch up to current prompt
+            if (prompt && !input) setInput(prompt);
             setActiveUsers(users);
             setActivities(prev => [...prev, { type: 'join', text: message }]);
         });
@@ -72,11 +114,10 @@ const Collaboration = () => {
         socketRef.current.on("user_joined", ({ message, users }) => {
             setActiveUsers(users);
             setActivities(prev => [...prev, { type: 'join', text: message }]);
-            toast.info(message);
-        });
-
-        socketRef.current.on("receive_prompt_update", (newPrompt) => {
-            setInput(newPrompt);
+            
+            playChime();
+            toast.info(`👋 ${message}`);
+            notifyTab("New user joined the room!");
         });
 
         socketRef.current.on("user_left", ({ message, users }) => {
@@ -84,25 +125,56 @@ const Collaboration = () => {
             setActivities(prev => [...prev, { type: 'leave', text: message }]);
         });
 
-        socketRef.current.on("refresh_gallery", () => {
-            toast.success("A collaborator generated a new image!");
-            fetchRoomGallery();
+        socketRef.current.on("receive_prompt_update", (newPrompt) => {
+            setInput(newPrompt);
+        });
+
+        socketRef.current.on("user_is_generating", ({ userName, prompt }) => {
+            const shortPrompt = prompt.length > 30 ? prompt.substring(0, 30) + '...' : prompt;
+            setGeneratingStatus(`${userName} is generating: "${shortPrompt}"`);
+        });
+
+        socketRef.current.on("room_new_generation", (newImage) => {
+            setGeneratingStatus(""); // Clear generating status bar
+            
+            setRoomGallery(prev => {
+                if (prev.find(img => img._id === newImage._id)) return prev;
+                return [newImage, ...prev];
+            });
+            
+            const creatorName = newImage.userName || 'A collaborator';
+            setActivities(prev => [...prev, { 
+                type: 'success', 
+                text: `✨ ${creatorName} generated a new image!` 
+            }]);
+
+            playChime();
+            toast.success(`🎨 ${creatorName} generated a new masterpiece!`, {
+                icon: "✨"
+            });
+            notifyTab(`${creatorName} generated an image!`);
         });
 
         return () => {
             if (socketRef.current) {
-                socketRef.current.emit("leave_room", { roomId, userName: user.name });
                 socketRef.current.disconnect();
             }
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [roomId, user, backendUrl, navigate]);
+    }, [roomId, user, backendUrl, navigate, fetchRoomGallery]);
 
-    // Handlers
+    // UI Action Handlers
+    const handleLeave = () => {
+        if (socketRef.current) {
+            socketRef.current.emit("leave_room", { roomId, userName: user.name });
+            socketRef.current.disconnect();
+        }
+        navigate('/result');
+    };
+
     const handlePromptChange = (e) => {
         const newText = e.target.value;
         setInput(newText);
-        socketRef.current.emit("send_prompt_update", { roomId, prompt: newText });
+        socketRef.current?.emit("send_prompt_update", { roomId, prompt: newText });
     };
 
     const toggleTag = (tag) => {
@@ -145,16 +217,30 @@ const Collaboration = () => {
         }
 
         setIsGenerating(true);
+
+        // Notify room that generation has started
+        socketRef.current?.emit("generating_start", { 
+            roomId, 
+            userName: user.name, 
+            prompt: basePromptToUse 
+        });
+
         try {
             const tagPrefix = selectedTags.length > 0 ? `${selectedTags.join(", ")} style, highly detailed. ` : "";
             const finalPrompt = `${tagPrefix}${basePromptToUse}`;
 
-            const result = await generateImage(finalPrompt, referenceImage, roomId);
-            if (result) {
+            const newImageResult = await generateImage(finalPrompt, referenceImage, roomId);
+            if (newImageResult) {
                 toast.success("Masterpiece created!");
-                fetchRoomGallery();
-                socketRef.current?.emit("new_image_generated", { roomId });
+
+                // Broadcast created image object to all collaborators
+                socketRef.current?.emit("new_image_generated", { 
+                    roomId, 
+                    newImage: newImageResult 
+                });
             }
+        } catch (err) {
+            console.error("Generation error:", err);
         } finally {
             setIsGenerating(false);
         }
@@ -188,7 +274,7 @@ const Collaboration = () => {
                     <button onClick={copyRoomCode} className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-purple-100 transition-colors">
                         <Copy size={16} /> Copy Code
                     </button>
-                    <button onClick={() => navigate('/result')} className="flex items-center justify-center gap-2 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-red-100 transition-colors">
+                    <button onClick={handleLeave} className="flex items-center justify-center gap-2 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-red-100 transition-colors">
                         <LogOut size={16} /> Leave
                     </button>
                 </div>
@@ -197,7 +283,7 @@ const Collaboration = () => {
             {/* Main Layout Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
-                {/* Left Col: Editor (Same as Result.jsx) */}
+                {/* Left Col: Editor */}
                 <form onSubmit={handleGenerate} className="lg:col-span-2 flex flex-col gap-6">
                     
                     <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm transition-colors">
@@ -306,7 +392,19 @@ const Collaboration = () => {
 
                     {/* Collab Gallery Collection */}
                     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-5 flex flex-col flex-1 min-h-[400px]">
-                        <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">Shared Room Gallery</h2>
+                        
+                        {/* Header Row with Generating Status */}
+                        <div className="flex justify-between items-center mb-3">
+                            <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                Shared Room Gallery
+                            </h2>
+                            {generatingStatus && (
+                                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium animate-pulse bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded-full">
+                                    ⚡ {generatingStatus}
+                                </span>
+                            )}
+                        </div>
+
                         {roomGallery.length === 0 ? (
                             <div className="flex-1 flex items-center justify-center text-center">
                                 <p className="text-xs text-gray-400 italic">No images generated in this room yet.</p>

@@ -1,23 +1,26 @@
 import express from 'express'
 import cors from 'cors'
 import 'dotenv/config'
-import { createServer } from 'http' // Added for Socket.IO server
-import { Server } from 'socket.io' // Added for Socket.IO server
+import { createServer } from 'http' 
+import { Server } from 'socket.io' 
 import userRouter from './routes/userRoutes.js'
-
 import connectDB from './config/mongodb.js'
 import imageRouter from './routes/imageRoutes.js'
+
 const app = express()
 const PORT = process.env.PORT || 4000
 
-const httpServer = createServer(app); // Wrapped Express app with HTTP Server
+const httpServer = createServer(app);
 
-const io = new Server(httpServer, { // Initialized Socket.IO
+const io = new Server(httpServer, {
   cors: {
     origin: "*", 
     methods: ["GET", "POST"]
   }
 });
+
+// Express Controllers me Socket IO use karne ke liye
+app.set('io', io);
 
 app.use(express.json())
 app.use(cors())
@@ -26,38 +29,38 @@ connectDB()
 app.use('/api/user', userRouter)
 app.use('/api/image', imageRouter)
 
-// --- NEW SOCKET LOGIC ---
-const roomStates = {}; // Tracks memory of prompts and active users per room
+// --- SOCKET LOGIC ---
+const roomStates = {}; // Memory store for active prompts and room users
 
 io.on("connection", (socket) => {
   
+  // 1. JOIN ROOM
   socket.on("join_room", ({ roomId, userName }) => {
     socket.join(roomId);
     
-    // Initialize room if it doesn't exist
     if (!roomStates[roomId]) {
       roomStates[roomId] = { prompt: "", users: [] };
     }
     
-    // Add user to memory if not already there
     if (!roomStates[roomId].users.find(u => u.id === socket.id)) {
        roomStates[roomId].users.push({ id: socket.id, name: userName });
     }
 
-    // Send the current room state directly to the user who just joined
+    // Naye user ko current room state bhejo
     socket.emit("room_state", {
       prompt: roomStates[roomId].prompt,
       users: roomStates[roomId].users,
       message: `Welcome to the room, ${userName}!`
     });
 
-    // Broadcast to everyone else that a new user joined
+    // Baki room members ko notify karo
     socket.to(roomId).emit("user_joined", {
       message: `${userName} has joined the room.`,
       users: roomStates[roomId].users
     });
   });
 
+  // 2. REAL-TIME PROMPT SYNC
   socket.on("send_prompt_update", (data) => {
     if (roomStates[data.roomId]) {
       roomStates[data.roomId].prompt = data.prompt;
@@ -65,11 +68,17 @@ io.on("connection", (socket) => {
     socket.to(data.roomId).emit("receive_prompt_update", data.prompt);
   });
 
-  // Notify room to fetch newly generated image
-  socket.on("new_image_generated", ({ roomId }) => {
-    socket.to(roomId).emit("refresh_gallery");
+  // 🆕 3. LIVE GENERATION INDICATOR (Naya Add Kiya Hai)
+  socket.on("generating_start", ({ roomId, userName, prompt }) => {
+    socket.to(roomId).emit("user_is_generating", { userName, prompt });
   });
 
+  // 🆕 4. BROADCAST NEW IMAGE TO ENTIRE ROOM (Uncommented & Fixed Event Name)
+  socket.on("new_image_generated", ({ roomId, newImage }) => {
+    io.in(roomId).emit("room_new_generation", newImage);
+  });
+
+  // 5. LEAVE ROOM
   socket.on("leave_room", ({ roomId, userName }) => {
     socket.leave(roomId);
     if (roomStates[roomId]) {
@@ -81,6 +90,7 @@ io.on("connection", (socket) => {
     }
   });
 
+  // 6. DISCONNECT
   socket.on("disconnect", () => {
     for (const roomId in roomStates) {
         const userIndex = roomStates[roomId].users.findIndex(u => u.id === socket.id);
@@ -101,6 +111,6 @@ app.get('/', (req, res) => {
   res.send("API Working")
 })
 
-httpServer.listen(PORT, () => { // Changed from app.listen to httpServer.listen
+httpServer.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`)
 })

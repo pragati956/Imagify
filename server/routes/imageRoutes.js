@@ -25,6 +25,7 @@ imageRouter.post(
   upload.single("referenceImage"),
   generateImage
 );
+imageRouter.get('/room-creations/:roomId', userAuth, getRoomCreations);
 
 imageRouter.get('/creations', userAuth, getUserCreations); // New
 imageRouter.delete('/creations/:imageId', userAuth, deleteCreation); // New
