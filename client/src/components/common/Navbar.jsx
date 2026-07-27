@@ -97,6 +97,16 @@ const Navbar = () => {
                     >
                       My Creations
                     </li>
+                    
+                    <li
+                      onClick={() => {
+                        navigate("/projects"); // Changed code: Updated navigation from creations to projects
+                        setOpen(false);
+                      }}
+                      className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer border-b dark:border-gray-700 transition-colors"
+                    >
+                      Workspaces {/* Changed code: Renamed label */}
+                    </li>
 
                     <li
                       onClick={() => {

@@ -13,7 +13,8 @@ import Navbar from './components/common/Navbar'
 import Footer from './components/common/Footer'
 import Login from './components/auth/Login'
 import Collaboration from './pages/Collaboration' // Imported Collaboration page
-
+import Projects from './pages/Projects' // Changed code: Imported Projects
+import ProjectWorkspace from './pages/ProjectWorkspace'
 
 const App = () => {
   const { showLogin } = useContext(AppContext)
@@ -29,6 +30,8 @@ const App = () => {
         <Route path="/result" element={<Result />} />
         <Route path="/buy" element={<BuyCredit />} />
         <Route path="/creations" element={<MyCreations />} />
+        <Route path="/projects" element={<Projects />} /> {/* Changed code: Added Projects route */}
+        <Route path="/project/:id" element={<ProjectWorkspace />} /> {/* Changed code: Added Workspace route */}
         <Route path="/collaboration/:roomId" element={<Collaboration />} /> {/* Added Collaboration route */}
     </Routes>
 </main>
