@@ -6,6 +6,7 @@ import { Server } from 'socket.io'
 import userRouter from './routes/userRoutes.js'
 import connectDB from './config/mongodb.js'
 import imageRouter from './routes/imageRoutes.js'
+import projectRouter from './routes/projectRoutes.js' 
 
 const app = express()
 const PORT = process.env.PORT || 4000
@@ -19,7 +20,7 @@ const io = new Server(httpServer, {
   }
 });
 
-// Express Controllers me Socket IO use karne ke liye
+// Attach IO to express so controllers can use it
 app.set('io', io);
 
 app.use(express.json())
@@ -28,12 +29,18 @@ app.use(cors())
 connectDB()
 app.use('/api/user', userRouter)
 app.use('/api/image', imageRouter)
+app.use('/api/projects', projectRouter) 
 
 // --- SOCKET LOGIC ---
-const roomStates = {}; // Memory store for active prompts and room users
+const roomStates = {}; 
 
 io.on("connection", (socket) => {
   
+  // NEW: Register user for private global notifications
+  socket.on("register_user", (userId) => {
+      socket.join(String(userId)); // User joins their own private room
+  });
+
   // 1. JOIN ROOM
   socket.on("join_room", ({ roomId, userName }) => {
     socket.join(roomId);
@@ -46,14 +53,12 @@ io.on("connection", (socket) => {
        roomStates[roomId].users.push({ id: socket.id, name: userName });
     }
 
-    // Naye user ko current room state bhejo
     socket.emit("room_state", {
       prompt: roomStates[roomId].prompt,
       users: roomStates[roomId].users,
       message: `Welcome to the room, ${userName}!`
     });
 
-    // Baki room members ko notify karo
     socket.to(roomId).emit("user_joined", {
       message: `${userName} has joined the room.`,
       users: roomStates[roomId].users
@@ -68,12 +73,12 @@ io.on("connection", (socket) => {
     socket.to(data.roomId).emit("receive_prompt_update", data.prompt);
   });
 
-  // 🆕 3. LIVE GENERATION INDICATOR (Naya Add Kiya Hai)
+  // 3. LIVE GENERATION INDICATOR
   socket.on("generating_start", ({ roomId, userName, prompt }) => {
     socket.to(roomId).emit("user_is_generating", { userName, prompt });
   });
 
-  // 🆕 4. BROADCAST NEW IMAGE TO ENTIRE ROOM (Uncommented & Fixed Event Name)
+  // 4. BROADCAST NEW IMAGE 
   socket.on("new_image_generated", ({ roomId, newImage }) => {
     io.in(roomId).emit("room_new_generation", newImage);
   });
