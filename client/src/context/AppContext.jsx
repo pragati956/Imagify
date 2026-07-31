@@ -13,6 +13,7 @@ const AppContextProvider = (props) => {
     const [token, setToken] = useState(localStorage.getItem('token'));
     const [credit, setCredit] = useState(false);
     const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
+    const [isAuthLoading, setIsAuthLoading] = useState(true); // <--- ADD THIS LINE
 
     const backendUrl = import.meta.env.VITE_BACKEND_URL;
     const navigate = useNavigate();
@@ -32,16 +33,15 @@ const AppContextProvider = (props) => {
         let globalSocket;
         if (user && user._id) {
             globalSocket = io(backendUrl);
-            
-            // Register this socket to the user's private ID
             globalSocket.emit("register_user", user._id);
 
-            // Listen for incoming project invites
-            globalSocket.on("invited_to_project", (data) => {
-                toast.info(`🎉 ${data.inviterName} invited you to collaborate on "${data.projectName}"!`, {
+            // CHANGED HERE: Listen for 'new_notification' instead of 'invited_to_project'
+            globalSocket.on("new_notification", (data) => {
+                toast.info(`🔔 ${data.inviterName} invited you to "${data.projectName}" as ${data.role}! Check your notifications.`, {
                     autoClose: 5000,
                     position: "top-center"
                 });
+                // Note: Navbar will automatically fetch notifications when opened
             });
         }
 
@@ -84,6 +84,8 @@ const AppContextProvider = (props) => {
         } catch (error) {
             console.log(error);
             toast.error(error.message);
+        } finally {
+            setIsAuthLoading(false); // <--- ADD THIS LINE
         }
     }, [backendUrl, token]);
 
@@ -135,7 +137,10 @@ const AppContextProvider = (props) => {
     };
 
     useEffect(() => {
-        if (!token) return;
+        if (!token) {
+            setIsAuthLoading(false); // <--- ADD THIS LINE
+            return;
+        }
         loadCredits();
     }, [token, loadCredits]);
 
@@ -149,7 +154,8 @@ const AppContextProvider = (props) => {
         logout, 
         generateImage, 
         enhancePrompt, 
-        theme, setTheme
+        theme, setTheme,
+        isAuthLoading // <--- ADD THIS LINE
     };
 
     return (

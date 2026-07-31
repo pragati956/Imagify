@@ -23,7 +23,7 @@ const Collaboration = () => {
     const { roomId } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const { user, backendUrl, generateImage, enhancePrompt, token } = useContext(AppContext);
+    const { user, backendUrl, generateImage, enhancePrompt, token, isAuthLoading } = useContext(AppContext); // <--- Add isAuthLoading
     
     // Standard States
     const [input, setInput] = useState(location.state?.initialPrompt || "");
@@ -123,6 +123,8 @@ const Collaboration = () => {
 
     // Socket Initialization & Event Handlers
     useEffect(() => {
+        if (isAuthLoading) return; // <--- ADD THIS GUARD
+        
         if (!user) {
             toast.error("Please login to join a collaboration room.");
             navigate('/');
