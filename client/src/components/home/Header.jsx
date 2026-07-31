@@ -50,15 +50,15 @@ const Header = () => {
 
             {/* Main Headline with Blue Text Gradient */}
             <Motion.h1 className="mt-8 text-4xl md:text-6xl lg:text-7xl font-extrabold leading-tight max-w-3xl text-gray-900 dark:text-white transition-colors">
-                Collaborate &{" "}
+                Collaborate & create{" "}
               <Motion.span
                 className="bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 dark:from-blue-400 dark:via-indigo-400 dark:to-cyan-400 bg-clip-text text-transparent inline-block"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.4, duration: 2 }}
               >
-                create art
-              </Motion.span>,<br />
+                art,
+              </Motion.span><br />
                 in real-time.
             </Motion.h1>
 
