@@ -4,25 +4,13 @@ import assetModel from "../models/assetModel.js";
 import promptHistoryModel from "../models/promptHistoryModel.js";
 import activityModel from "../models/activityModel.js";
 import userModel from "../models/userModel.js";
+import notificationModel from "../models/notificationModel.js";
 
-/**
- * @desc    Create a new project workspace
- * @route   POST /api/projects
- * @access  Private
- */
 export const createProject = async (req, res) => {
     try {
         const { title, description, category } = req.body;
         const userId = req.userId;
-
-        if (!title || !title.trim()) {
-            return res.status(400).json({ success: false, message: "Project title is required" });
-        }
-
         const user = await userModel.findById(userId);
-        if (!user) {
-            return res.status(404).json({ success: false, message: "User not found" });
-        }
 
         const newProject = await projectModel.create({
             title: title.trim(),
@@ -32,187 +20,222 @@ export const createProject = async (req, res) => {
             collaborators: []
         });
 
-        const activity = await activityModel.create({
+        await activityModel.create({
             projectId: newProject._id,
             user: user.name || "User",
             action: `Created project "${newProject.title}"`
         });
 
-        res.status(201).json({ 
-            success: true, 
-            message: "Project created successfully", 
-            project: newProject,
-            activity 
-        });
+        res.status(201).json({ success: true, project: newProject });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
-/**
- * @desc    Get all projects owned by or shared with the authenticated user
- * @route   GET /api/projects
- * @access  Private
- */
 export const getProjects = async (req, res) => {
     try {
         const userId = req.userId;
-
         const projects = await projectModel.find({
-            $or: [
-                { owner: userId },
-                { "collaborators.user": userId }
-            ]
+            $or: [ { owner: userId }, { "collaborators.user": userId } ]
         })
         .populate('owner', 'name email')
         .populate('collaborators.user', 'name email')
         .sort({ updatedAt: -1 });
 
-        res.status(200).json({ success: true, count: projects.length, projects });
+        res.status(200).json({ success: true, projects });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
-/**
- * @desc    Get full project details, assets, prompts, and activity log
- * @route   GET /api/projects/:id
- * @access  Private (Owner or Collaborator only)
- */
 export const getProjectDetails = async (req, res) => {
     try {
         const { id } = req.params;
         const userId = req.userId;
 
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({ success: false, message: "Invalid project ID format" });
-        }
-
         const project = await projectModel.findById(id)
             .populate('owner', 'name email')
             .populate('collaborators.user', 'name email');
 
-        if (!project) {
-            return res.status(404).json({ success: false, message: "Project not found" });
-        }
+        if (!project) return res.status(404).json({ success: false, message: "Project not found" });
 
-        // --- AUTHORIZATION CHECK ---
-        const isOwner = String(project.owner._id || project.owner) === String(userId);
-        const isCollaborator = project.collaborators.some(
-            collab => String(collab.user._id || collab.user) === String(userId)
-        );
+        const isOwner = String(project.owner._id) === String(userId);
+        const isCollaborator = project.collaborators.some(c => String(c.user._id) === String(userId));
 
         if (!isOwner && !isCollaborator) {
-            return res.status(403).json({ 
-                success: false, 
-                message: "Access denied. You are not a member of this project workspace." 
-            });
+            return res.status(403).json({ success: false, message: "Access denied." });
         }
 
-        // Parallel fetch for workspace resources
         const [assets, prompts, activity] = await Promise.all([
             assetModel.find({ projectId: id }).sort({ createdAt: -1 }),
             promptHistoryModel.find({ projectId: id }).sort({ createdAt: -1 }),
             activityModel.find({ projectId: id }).sort({ timestamp: -1 }).limit(50)
         ]);
 
-        res.status(200).json({
-            success: true,
-            project,
-            assets,
-            prompts,
-            activity
-        });
+        res.status(200).json({ success: true, project, assets, prompts, activity });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
-/**
- * @desc    Invite a member to a project workspace
- * @route   POST /api/projects/:id/members
- * @access  Private (Owner only)
- */
-export const addProjectMember = async (req, res) => {
+// 1. INVITE MEMBER (Creates Notification)
+export const inviteProjectMember = async (req, res) => {
     try {
         const { id } = req.params;
         const { email, role } = req.body;
         const currentUserId = req.userId;
 
-        if (!email || !email.trim()) {
-            return res.status(400).json({ success: false, message: "User email is required" });
-        }
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({ success: false, message: "Invalid project ID format" });
-        }
-
         const project = await projectModel.findById(id);
-        if (!project) {
-            return res.status(404).json({ success: false, message: "Project not found" });
-        }
+        if (!project) return res.status(404).json({ success: false, message: "Project not found" });
 
-        // Only the project owner can invite new members
-        if (String(project.owner) !== String(currentUserId)) {
-            return res.status(403).json({ success: false, message: "Only the project owner can invite members" });
+        const isOwner = String(project.owner) === String(currentUserId);
+        const isEditor = project.collaborators.some(c => String(c.user) === String(currentUserId) && c.role === 'Editor');
+        
+        if (!isOwner && !isEditor) {
+            return res.status(403).json({ success: false, message: "Only Owners and Editors can invite members." });
         }
 
         const userToInvite = await userModel.findOne({ email: email.trim().toLowerCase() });
-        if (!userToInvite) {
-            return res.status(404).json({ success: false, message: "No registered user found with this email" });
+        if (!userToInvite) return res.status(404).json({ success: false, message: "User not found." });
+
+        if (String(userToInvite._id) === String(project.owner) || project.collaborators.some(c => String(c.user) === String(userToInvite._id))) {
+            return res.status(400).json({ success: false, message: "User is already in the project." });
         }
 
-        if (String(userToInvite._id) === String(project.owner)) {
-            return res.status(400).json({ success: false, message: "User is already the project owner" });
-        }
-
-        const alreadyMember = project.collaborators.some(
-            collab => String(collab.user) === String(userToInvite._id)
-        );
-
-        if (alreadyMember) {
-            return res.status(400).json({ success: false, message: "User is already a project collaborator" });
-        }
-
-        const assignedRole = ['Editor', 'Viewer'].includes(role) ? role : 'Editor';
-
-        project.collaborators.push({
-            user: userToInvite._id,
-            role: assignedRole
+        const existingInvite = await notificationModel.findOne({
+            receiver: userToInvite._id, project: project._id, status: 'PENDING'
         });
-        project.updatedAt = Date.now();
-        await project.save();
+
+        if (existingInvite) return res.status(400).json({ success: false, message: "Invite already sent." });
+
+        const notification = await notificationModel.create({
+            receiver: userToInvite._id,
+            sender: currentUserId,
+            project: project._id,
+            role: role || 'Viewer'
+        });
 
         const inviter = await userModel.findById(currentUserId);
-        const newActivity = await activityModel.create({
-            projectId: project._id,
-            user: inviter ? inviter.name : "Owner",
-            action: `Added ${userToInvite.name || userToInvite.email} as ${assignedRole}`
-        });
-
-        // Socket.IO Real-Time Notifications
+        
         const io = req.app.get('io');
         if (io) {
-            // Direct notification to invited user
-            io.to(String(userToInvite._id)).emit("invited_to_project", {
+            io.to(String(userToInvite._id)).emit("new_notification", {
+                _id: notification._id,
                 projectName: project.title,
-                inviterName: inviter ? inviter.name : "Someone",
-                projectId: project._id
+                inviterName: inviter.name,
+                role: role || 'Viewer'
             });
-
-            // Broadcast activity update to active workspace room
-            io.to(String(project._id)).emit("activity_updated", newActivity);
         }
 
-        const updatedProject = await projectModel.findById(id)
-            .populate('owner', 'name email')
-            .populate('collaborators.user', 'name email');
+        res.status(200).json({ success: true, message: "Join request sent successfully!" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
 
-        res.status(200).json({ 
-            success: true, 
-            message: "Member added successfully", 
-            project: updatedProject 
+// 2. GET NOTIFICATIONS
+export const getNotifications = async (req, res) => {
+    try {
+        const notifications = await notificationModel.find({ receiver: req.userId, status: 'PENDING' })
+            .populate('sender', 'name')
+            .populate('project', 'title')
+            .sort({ createdAt: -1 });
+        res.status(200).json({ success: true, notifications });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 3. RESPOND TO INVITE
+export const respondToInvite = async (req, res) => {
+    try {
+        const { notificationId, response } = req.body; 
+        const notification = await notificationModel.findById(notificationId).populate('project');
+
+        if (!notification || String(notification.receiver) !== String(req.userId)) {
+            return res.status(404).json({ success: false, message: "Notification not found" });
+        }
+
+        // PREVENT DOUBLE CLICKS:
+        if (notification.status !== 'PENDING') {
+            return res.status(400).json({ success: false, message: "Already responded to this invite" });
+        }
+
+        notification.status = response;
+        await notification.save();
+
+        if (response === 'ACCEPTED') {
+            const project = await projectModel.findById(notification.project._id);
+            
+            // PREVENT DUPLICATES: Check if user is already in the array
+            const alreadyMember = project.collaborators.some(c => String(c.user) === String(req.userId));
+            
+            if (!alreadyMember) {
+                project.collaborators.push({ user: req.userId, role: notification.role });
+                await project.save();
+                
+                const user = await userModel.findById(req.userId);
+                await activityModel.create({
+                    projectId: notification.project._id,
+                    user: user.name,
+                    action: `Joined the project as ${notification.role}`
+                });
+            }
+        }
+
+        res.status(200).json({ success: true, message: `Invite ${response.toLowerCase()}` });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 4. UPDATE ROLE (Owner Only)
+export const updateMemberRole = async (req, res) => {
+    try {
+        const { id, memberId } = req.params;
+        const { role } = req.body;
+        
+        const project = await projectModel.findById(id);
+        if (String(project.owner) !== String(req.userId)) return res.status(403).json({ success: false, message: "Only Owner can change roles" });
+
+        await projectModel.updateOne(
+            { _id: id, "collaborators.user": memberId },
+            { $set: { "collaborators.$.role": role } }
+        );
+
+        res.status(200).json({ success: true, message: "Role updated" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 5. REMOVE MEMBER (Owner Only)
+export const removeMember = async (req, res) => {
+    try {
+        const { id, memberId } = req.params;
+        const project = await projectModel.findById(id);
+        
+        if (String(project.owner) !== String(req.userId)) return res.status(403).json({ success: false, message: "Only Owner can remove members" });
+
+        await projectModel.findByIdAndUpdate(id, {
+            $pull: { collaborators: { user: memberId } }
         });
+
+        res.status(200).json({ success: true, message: "Member removed" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 6. LEAVE PROJECT
+export const leaveProject = async (req, res) => {
+    try {
+        const { id } = req.params;
+        await projectModel.findByIdAndUpdate(id, {
+            $pull: { collaborators: { user: req.userId } }
+        });
+
+        res.status(200).json({ success: true, message: "You left the project" });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
