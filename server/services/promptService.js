@@ -1,16 +1,12 @@
-// Using the new @google/genai SDK (replaces deprecated @google/generative-ai)
-// This SDK fully supports the new "AQ." API key format from Google AI Studio.
 import { GoogleGenAI } from "@google/genai";
+import { executeGeminiWithRotation } from "../utils/geminiWrapper.js";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-// Model priority list: tries each in order until one succeeds.
-// gemini-2.5-flash is the best for vision; others are fallbacks.
+// Model priority list: tries each model in order
 const MODEL_PRIORITY = [
   "gemini-2.5-flash",
   "gemini-2.0-flash",
-  "gemini-2.0-flash-lite",
-  "gemini-flash-latest",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-8b"
 ];
 
 const optimizePrompt = async (prompt, referenceImage = null) => {
@@ -26,8 +22,7 @@ Rules:
   let contents;
 
   if (referenceImage?.buffer) {
-    // Vision mode: send image + text together so Gemini can read
-    // any text in the image and extract its visual style/mood/tone.
+    // Vision mode: send image + text together
     contents = [
       {
         role: "user",
@@ -59,33 +54,55 @@ Generate a single optimized image generation prompt that respects both the user'
     contents = `${instruction}\n\nUser Prompt: ${prompt}`;
   }
 
-  // Try each model in priority order until one succeeds
-  for (const model of MODEL_PRIORITY) {
-    try {
-      const response = await ai.models.generateContent({ model, contents });
-      console.log(`✅ Prompt optimized using ${model}`);
-      return response.text.trim();
-    } catch (error) {
-      const code = error?.message?.includes('"code":429') ? 429
-                 : error?.message?.includes('"code":404') ? 404
-                 : error?.message?.includes('"code":503') ? 503
-                 : 0;
+  try {
+    // Wrap Gemini call inside key rotation manager
+    const resultText = await executeGeminiWithRotation(async (activeKey) => {
+      // Instantiate Gemini SDK with the active dynamic key
+      const ai = new GoogleGenAI({ apiKey: activeKey });
 
-      if (code === 429 || code === 503 || code === 404) {
-        // Quota exhausted, model not found, or overloaded — try next model
-        console.warn(`⚠️  ${model} unavailable (${code}), trying next...`);
-        continue;
+      for (const model of MODEL_PRIORITY) {
+        try {
+          const response = await ai.models.generateContent({ model, contents });
+          console.log(`✅ Prompt optimized using ${model}`);
+          return response.text.trim();
+        } catch (error) {
+          const isQuotaExhausted =
+            error?.status === 429 ||
+            error?.response?.status === 429 ||
+            error?.message?.includes("RESOURCE_EXHAUSTED") ||
+            error?.message?.includes("429");
+
+          if (isQuotaExhausted) {
+            // Rethrow so executeGeminiWithRotation catches it and rotates to the next API key
+            throw error;
+          }
+
+          const isUnavailable =
+            error?.status === 404 ||
+            error?.status === 503 ||
+            error?.message?.includes("404") ||
+            error?.message?.includes("503");
+
+          if (isUnavailable) {
+            console.warn(`⚠️ Model ${model} unavailable (${error.status || 'Error'}). Trying next model...`);
+            continue;
+          }
+
+          // Rethrow any unexpected error to try next key or trigger outer catch
+          throw error;
+        }
       }
 
-      // For auth errors or unexpected errors, log and fall back immediately
-      console.error("Gemini Error:", error.message);
-      break;
-    }
-  }
+      throw new Error("All models failed for current key.");
+    });
 
-  // Graceful fallback — return original prompt so image generation still proceeds
-  console.warn("⚠️  All Gemini models exhausted/failed — using original prompt as fallback.");
-  return prompt;
+    return resultText;
+
+  } catch (error) {
+    // Graceful fallback: return original prompt so image generation flow doesn't crash
+    console.warn("⚠️ All Gemini keys/models failed. Using original prompt as fallback.");
+    return prompt;
+  }
 };
 
 export default optimizePrompt;

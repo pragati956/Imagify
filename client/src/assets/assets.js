@@ -18,8 +18,24 @@ import cross_icon from './cross_icon.svg'
 import star_group from './star_group.png'
 import credit_star from './credit_star.svg'
 import profile_icon from './profile_icon.png'
+import a from './a.jpg';
+import b from './b.jpg';
+import c from './c.jpg';
+import d from './d.jpg';
+import e from './e.jpg';
+import f from './f.jpg';
+import g from './g.jpg';
+import h from './h.jpg';
 
 export const assets = {
+  a,
+  b,
+  c,
+  d,
+  e,
+  f,
+  g,h,
+
     logo,
     logo_icon,
     facebook_icon,

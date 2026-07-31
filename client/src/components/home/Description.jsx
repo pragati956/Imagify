@@ -30,16 +30,16 @@ const Description = () => {
       {/* Main Grid / Content Section */}
       <div className="flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-16 w-full">
         
-        {/* Visual Samples Section */}
+        {/* Visual Samples Section (UPDATED TO e.jpg AND f.jpg) */}
         <div className="flex gap-4 w-full max-w-md relative">
           <img
-            src={assets.sample_img_1}
+            src={assets.e}
             alt="AI generated artwork example 1"
             className="w-1/2 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700 z-10 hover:scale-105 transition-all duration-300 object-cover"
             loading="lazy"
           />
           <img
-            src={assets.sample_img_2}
+            src={assets.f}
             alt="AI generated artwork example 2"
             className="w-1/2 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700 mt-8 hover:scale-105 transition-all duration-300 object-cover"
             loading="lazy"
