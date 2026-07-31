@@ -103,12 +103,17 @@ const Projects = () => {
             {/* Top Bar Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
                 <div>
+                    <div className="flex items-center gap-3 mb-2">
+                        <button onClick={() => navigate('/')} className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+                            &larr; Back to Home
+                        </button>
+                    </div>
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white">My Projects</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                         Manage and collaborate on your design workspace
                     </p>
                 </div>
-                <button 
+                <button
                     onClick={() => setShowModal(true)} 
                     className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-full transition-all shadow-md shadow-blue-500/20 font-medium w-full sm:w-auto justify-center"
                 >

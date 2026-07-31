@@ -1,12 +1,20 @@
 import express from "express";
-import { createProject, getProjects, getProjectDetails, addProjectMember } from "../controllers/projectController.js";
+import { 
+    createProject, getProjects, getProjectDetails, inviteProjectMember, 
+    getNotifications, respondToInvite, updateMemberRole, removeMember, leaveProject 
+} from "../controllers/projectController.js";
 import userAuth from "../middleware/auth.js";
 
 const projectRouter = express.Router();
 
 projectRouter.post("/", userAuth, createProject);
 projectRouter.get("/", userAuth, getProjects);
+projectRouter.get("/user/notifications", userAuth, getNotifications); // Must be before /:id
 projectRouter.get("/:id", userAuth, getProjectDetails);
-projectRouter.post("/:id/members", userAuth, addProjectMember);
+projectRouter.post("/:id/invite", userAuth, inviteProjectMember);
+projectRouter.post("/invite/respond", userAuth, respondToInvite);
+projectRouter.patch("/:id/members/:memberId/role", userAuth, updateMemberRole);
+projectRouter.delete("/:id/members/:memberId", userAuth, removeMember);
+projectRouter.delete("/:id/leave", userAuth, leaveProject);
 
 export default projectRouter;
