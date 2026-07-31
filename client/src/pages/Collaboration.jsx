@@ -43,6 +43,34 @@ const Collaboration = () => {
     // Ref Declaration
     const socketRef = useRef(null);
 
+    // Memory cleanup for uploaded reference preview URL
+    useEffect(() => {
+        return () => {
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+            }
+        };
+    }, [previewUrl]);
+
+    // Cross-origin image download helper
+    const handleDownload = async (imageUrl, imageId) => {
+        try {
+            const response = await fetch(imageUrl);
+            const blob = await response.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = `Collab-${imageId}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+            console.error("Download Error:", error);
+            toast.error("Failed to download image.");
+        }
+    };
+
     // --- REAL-TIME NOTIFICATION HELPERS ---
     const playChime = () => {
         try {
@@ -64,7 +92,7 @@ const Collaboration = () => {
             osc.start();
             osc.stop(ctx.currentTime + 0.12);
         } catch (e) {
-            // Silently catch audio context restrictions
+            // Catch browser autoplay restrictions silently
         }
     };
 
@@ -102,7 +130,11 @@ const Collaboration = () => {
         }
 
         void fetchRoomGallery();
-        socketRef.current = io(backendUrl);
+        
+        socketRef.current = io(backendUrl, {
+            auth: { token }
+        });
+        
         socketRef.current.emit("join_room", { roomId, userName: user.name });
 
         socketRef.current.on("room_state", ({ prompt, users, message }) => {
@@ -134,22 +166,30 @@ const Collaboration = () => {
             setGeneratingStatus(`${userName} is generating: "${shortPrompt}"`);
         });
 
+        // SINGLE SOCKET EVENT HANDLER FROM BACKEND
         socketRef.current.on("room_new_generation", (newImage) => {
-            setGeneratingStatus(""); // Clear generating status bar
+            setGeneratingStatus(""); // Clear status bar
             
             setRoomGallery(prev => {
-                if (prev.find(img => img._id === newImage._id)) return prev;
+                // Strict check: match by Mongo _id OR by image data string
+                const exists = prev.some(img => 
+                    (newImage._id && img._id === newImage._id) || 
+                    (img.image === newImage.image)
+                );
+                if (exists) return prev;
                 return [newImage, ...prev];
             });
             
             const creatorName = newImage.userName || 'A collaborator';
+            
             setActivities(prev => [...prev, { 
                 type: 'success', 
                 text: `✨ ${creatorName} generated a new image!` 
             }]);
 
             playChime();
-            toast.success(`🎨 ${creatorName} generated a new masterpiece!`, {
+            
+            toast.success(`🎨 ${creatorName} generated a new image!`, {
                 icon: "✨"
             });
             notifyTab(`${creatorName} generated an image!`);
@@ -160,7 +200,7 @@ const Collaboration = () => {
                 socketRef.current.disconnect();
             }
         };
-    }, [roomId, user, backendUrl, navigate, fetchRoomGallery]);
+    }, [roomId, user, backendUrl, navigate, fetchRoomGallery, token]);
 
     // UI Action Handlers
     const handleLeave = () => {
@@ -203,9 +243,16 @@ const Collaboration = () => {
     const handleImageUpload = (e) => { 
         const file = e.target.files[0];
         if (file) {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
             setReferenceImage(file);
             setPreviewUrl(URL.createObjectURL(file));
         }
+    };
+
+    const removeReferenceImage = () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        setReferenceImage(null);
+        setPreviewUrl(null);
     };
 
     const handleGenerate = async (e) => {
@@ -229,16 +276,10 @@ const Collaboration = () => {
             const tagPrefix = selectedTags.length > 0 ? `${selectedTags.join(", ")} style, highly detailed. ` : "";
             const finalPrompt = `${tagPrefix}${basePromptToUse}`;
 
-            const newImageResult = await generateImage(finalPrompt, referenceImage, roomId);
-            if (newImageResult) {
-                toast.success("Masterpiece created!");
-
-                // Broadcast created image object to all collaborators
-                socketRef.current?.emit("new_image_generated", { 
-                    roomId, 
-                    newImage: newImageResult 
-                });
-            }
+            // Call the backend API.
+            // Backend will process image AND emit 'room_new_generation' socket event automatically!
+            await generateImage(finalPrompt, referenceImage, roomId);
+            
         } catch (err) {
             console.error("Generation error:", err);
         } finally {
@@ -249,16 +290,20 @@ const Collaboration = () => {
     if (!user) return null;
 
     return (
-        <Motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-7xl mx-auto py-10 min-h-[80vh] flex flex-col gap-6">
+        <Motion.div 
+            initial={{ opacity: 0, y: 20 }} 
+            animate={{ opacity: 1, y: 0 }} 
+            className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 min-h-[80vh] flex flex-col gap-6"
+        >
             
             {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm gap-4 sm:gap-0">
                 <div className="flex items-center gap-4">
-                    <button onClick={() => navigate('/result')} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors">
+                    <button onClick={() => navigate('/result')} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors cursor-pointer">
                         <ArrowLeft className="text-gray-600 dark:text-gray-300" size={20} />
                     </button>
                     <div>
-                        <h1 className="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                        <h1 className="text-lg sm:text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
                             <Users size={20} className="text-purple-500" /> Collaboration Room
                         </h1>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-2">
@@ -271,10 +316,10 @@ const Collaboration = () => {
                 </div>
                 
                 <div className="flex gap-2 w-full sm:w-auto">
-                    <button onClick={copyRoomCode} className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-purple-100 transition-colors">
+                    <button onClick={copyRoomCode} className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-700 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer">
                         <Copy size={16} /> Copy Code
                     </button>
-                    <button onClick={handleLeave} className="flex items-center justify-center gap-2 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-red-100 transition-colors">
+                    <button onClick={handleLeave} className="flex items-center justify-center gap-2 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors cursor-pointer">
                         <LogOut size={16} /> Leave
                     </button>
                 </div>
@@ -286,24 +331,26 @@ const Collaboration = () => {
                 {/* Left Col: Editor */}
                 <form onSubmit={handleGenerate} className="lg:col-span-2 flex flex-col gap-6">
                     
-                    <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm transition-colors">
-                        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">Try a suggestion</h3>
+                    {/* Prompt Suggestions */}
+                    <div className="bg-white dark:bg-gray-800 p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm transition-colors">
+                        <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">Try a suggestion</h3>
                         <div className="flex flex-wrap gap-2">
                             {suggestions.map((sug, idx) => (
-                                <button key={idx} type="button" onClick={() => handlePromptChange({target:{value: sug}})} className="bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-xs px-3 py-1.5 rounded-full transition-colors border border-blue-100 dark:border-blue-800">
+                                <button key={idx} type="button" onClick={() => handlePromptChange({target:{value: sug}})} className="bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-xs px-3 py-1.5 rounded-full transition-colors border border-blue-100 dark:border-blue-800 cursor-pointer">
                                     {sug}
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm transition-colors">
-                        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">Style Tags</h3>
+                    {/* Effect Tags */}
+                    <div className="bg-white dark:bg-gray-800 p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm transition-colors">
+                        <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">Style Tags</h3>
                         <div className="flex flex-wrap gap-2">
                             {effectTags.map((eff, idx) => {
                                 const isActive = selectedTags.includes(eff);
                                 return (
-                                    <button key={idx} type="button" onClick={() => toggleTag(eff)} className={`text-xs px-3 py-1.5 rounded-full transition-all border flex items-center gap-1.5 ${isActive ? 'bg-zinc-900 dark:bg-gray-200 text-white dark:text-zinc-900 border-zinc-900 dark:border-gray-200 shadow-md' : 'bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 border-gray-200 dark:border-gray-700'}`}>
+                                    <button key={idx} type="button" onClick={() => toggleTag(eff)} className={`text-xs px-3 py-1.5 rounded-full transition-all border flex items-center gap-1.5 cursor-pointer ${isActive ? 'bg-zinc-900 dark:bg-gray-200 text-white dark:text-zinc-900 border-zinc-900 dark:border-gray-200 shadow-md' : 'bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 border-gray-200 dark:border-gray-700'}`}>
                                         {eff} {isActive && <X size={12} className="opacity-70 hover:opacity-100" />}
                                     </button>
                                 )
@@ -311,8 +358,11 @@ const Collaboration = () => {
                         </div>
                     </div>
 
+                    {/* Shared Textarea & AI Assistant */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col focus-within:border-blue-500 transition-all">
+                        
+                        {/* Editor Input Box */}
+                        <div className="bg-white dark:bg-gray-800 p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col focus-within:border-blue-500 transition-all">
                             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
                                 <ImageIcon size={18} /> Shared Idea (Live)
                             </h3>
@@ -328,14 +378,14 @@ const Collaboration = () => {
                             )}
 
                             {previewUrl && ( 
-                                <div className="relative mb-3 w-32 h-32">
+                                <div className="relative mb-3 w-28 h-28 sm:w-32 sm:h-32">
                                     <img src={previewUrl} alt="Reference" className="w-full h-full object-cover rounded-lg border border-gray-300 dark:border-gray-600" />
-                                    <button type="button" onClick={() => { setReferenceImage(null); setPreviewUrl(null); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:scale-105"><X size={14} /></button>
+                                    <button type="button" onClick={removeReferenceImage} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:scale-105 cursor-pointer"><X size={14} /></button>
                                 </div>
                             )}
 
                             <textarea value={input} onChange={handlePromptChange} placeholder="Describe what you want to generate. Teammates see this live..." className="flex-1 w-full bg-transparent outline-none resize-none min-h-[120px] text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 text-sm" />
-                            <button type="button" onClick={handleEnhancePrompt} disabled={optimizing || !input.trim()} className="mt-3 bg-violet-600 hover:bg-violet-700 text-white rounded-lg px-4 py-2 text-sm">{optimizing ? "Enhancing..." : "✨ Enhance Prompt"}</button>
+                            <button type="button" onClick={handleEnhancePrompt} disabled={optimizing || !input.trim()} className="mt-3 bg-violet-600 hover:bg-violet-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition cursor-pointer">{optimizing ? "Enhancing..." : "✨ Enhance Prompt"}</button>
 
                             <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700"> 
                                 <label className="cursor-pointer text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-2 w-max">
@@ -345,7 +395,8 @@ const Collaboration = () => {
                             </div>
                         </div>
 
-                        <div className="bg-blue-50/50 dark:bg-blue-900/10 p-6 rounded-2xl border border-blue-100 dark:border-blue-900/50 shadow-sm flex flex-col relative focus-within:border-blue-500 transition-all">
+                        {/* AI Prompt Assistant */}
+                        <div className="bg-blue-50/50 dark:bg-blue-900/10 p-5 sm:p-6 rounded-2xl border border-blue-100 dark:border-blue-900/50 shadow-sm flex flex-col relative focus-within:border-blue-500 transition-all">
                             <h3 className="text-sm font-semibold text-blue-700 dark:text-blue-400 mb-3 flex items-center justify-between">
                                 <span className="flex items-center gap-2"><Sparkles size={18} /> AI Assistant</span>
                                 {optimizing && <span className="text-[10px] font-medium text-blue-500 dark:text-blue-300 animate-pulse bg-blue-100 dark:bg-blue-900/50 px-2 py-1 rounded-full">Optimizing...</span>}
@@ -360,16 +411,16 @@ const Collaboration = () => {
                                 <>
                                 <textarea disabled={isGenerating || optimizing} value={enhancedPrompt} onChange={e => setEnhancedPrompt(e.target.value)} className="flex-1 w-full bg-transparent outline-none resize-none min-h-[120px] text-gray-800 dark:text-gray-100 text-sm" />
                                 <div className="flex gap-2 mt-4">
-                                    <button type="button" onClick={() => { handlePromptChange({target:{value: enhancedPrompt}}); setEnhancedPrompt(""); }} className="flex-1 bg-blue-600 text-white text-xs rounded-lg py-2 hover:bg-blue-700">Use Suggestion</button>
-                                    <button type="button" onClick={() => setEnhancedPrompt("")} className="flex-1 border border-gray-300 text-xs rounded-lg py-2 hover:bg-gray-100 dark:hover:bg-gray-700">Discard</button>
+                                    <button type="button" onClick={() => { handlePromptChange({target:{value: enhancedPrompt}}); setEnhancedPrompt(""); }} className="flex-1 bg-blue-600 text-white text-xs rounded-lg py-2 hover:bg-blue-700 cursor-pointer">Use Suggestion</button>
+                                    <button type="button" onClick={() => setEnhancedPrompt("")} className="flex-1 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 text-xs rounded-lg py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">Discard</button>
                                 </div>
-                                <button type="button" onClick={async () => { await navigator.clipboard.writeText(enhancedPrompt); toast.success("Copied!"); }} className="absolute top-4 right-4 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-600 shadow-sm"><Copy size={14} className="text-gray-600 dark:text-gray-300" /></button>
+                                <button type="button" onClick={async () => { await navigator.clipboard.writeText(enhancedPrompt); toast.success("Copied!"); }} className="absolute top-4 right-4 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-600 shadow-sm cursor-pointer"><Copy size={14} className="text-gray-600 dark:text-gray-300" /></button>
                                 </>
                             )}
                         </div>
                     </div>
 
-                    <button type="submit" disabled={!input.trim() || isGenerating} className="w-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 disabled:bg-gray-400 dark:disabled:bg-gray-600 transition-all py-4 rounded-xl text-white font-semibold shadow-lg flex justify-center items-center gap-2">
+                    <button type="submit" disabled={!input.trim() || isGenerating} className="w-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 disabled:bg-gray-400 dark:disabled:bg-gray-600 transition-all py-3.5 sm:py-4 rounded-xl text-white text-sm sm:text-base font-semibold shadow-lg flex justify-center items-center gap-2 cursor-pointer">
                         {isGenerating ? <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white"></div> : <><Sparkles size={20} /> Generate Masterpiece</>}
                     </button>
                 </form>
@@ -377,7 +428,7 @@ const Collaboration = () => {
                 {/* Right Col: Shared Gallery & Activity Feed */}
                 <div className="flex flex-col gap-6">
                     {/* Activity Feed */}
-                    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-5 flex flex-col h-48">
+                    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-4 sm:p-5 flex flex-col h-48">
                         <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wider flex justify-between">
                             Activity Feed <span>{activeUsers.length} Online</span>
                         </h2>
@@ -390,38 +441,32 @@ const Collaboration = () => {
                         </div>
                     </div>
 
-                    {/* Collab Gallery Collection */}
-                    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-5 flex flex-col flex-1 min-h-[400px]">
-                        
-                        {/* Header Row with Generating Status */}
-                        <div className="flex justify-between items-center mb-3">
-                            <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                                Shared Room Gallery
-                            </h2>
-                            {generatingStatus && (
-                                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium animate-pulse bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded-full">
-                                    ⚡ {generatingStatus}
-                                </span>
-                            )}
-                        </div>
-
-                        {roomGallery.length === 0 ? (
-                            <div className="flex-1 flex items-center justify-center text-center">
-                                <p className="text-xs text-gray-400 italic">No images generated in this room yet.</p>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-2 gap-3 overflow-y-auto pr-1">
-                                {roomGallery.map(img => (
-                                    <div key={img._id} className="relative group rounded-lg overflow-hidden border dark:border-gray-700 shadow-sm">
-                                        <img src={img.image} alt={img.prompt} className="w-full h-24 object-cover" />
-                                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                            <a href={img.image} download={`Collab-${img._id}.png`} className="p-1.5 bg-white text-black rounded-full hover:scale-110"><Download size={14}/></a>
-                                            <button onClick={() => { handlePromptChange({target:{value: img.prompt}}); toast.success("Prompt loaded to editor"); }} className="p-1.5 bg-purple-500 text-white rounded-full hover:scale-110" title="Remix Prompt"><RotateCcw size={14}/></button>
-                                        </div>
-                                    </div>
-                                ))}
+                    {/* Shared Room Gallery */}
+                    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-4 sm:p-5 flex-1 flex flex-col min-h-[300px]">
+                        <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wider">
+                            Shared Room Gallery
+                        </h2>
+                        {generatingStatus && (
+                            <div className="mb-3 p-2 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-xs rounded-lg animate-pulse">
+                                {generatingStatus}
                             </div>
                         )}
+                        <div className="grid grid-cols-2 gap-3 overflow-y-auto max-h-[450px] p-1">
+                            {roomGallery.map((img) => (
+                                <div key={img._id || img.createdAt} className="group relative aspect-square rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
+                                    <img src={img.image} alt={img.prompt} className="w-full h-full object-cover" />
+                                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-between text-white text-[10px]">
+                                        <p className="line-clamp-2">{img.prompt}</p>
+                                        <div className="flex justify-between items-center">
+                                            <span className="font-semibold">{img.userName || 'User'}</span>
+                                            <button onClick={() => handleDownload(img.image, img._id)} className="p-1 bg-white/20 hover:bg-white/40 rounded transition cursor-pointer">
+                                                <Download size={12} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
 

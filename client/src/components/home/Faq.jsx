@@ -4,24 +4,24 @@ import { ChevronDown } from 'lucide-react';
 
 const faqs = [
   {
-    question: "What is Imagify?",
-    answer: "Imagify is an AI-powered platform that converts your text descriptions into stunning, high-quality images in seconds. It is designed to help creators, designers, and hobbyists bring their visual ideas to life effortlessly."
+    question: "What is Imagify Studio?",
+    answer: "Imagify Studio is a real-time collaborative AI platform where creators, designers, and teams co-create visual art together. You can generate high-quality AI images, share live creation rooms, and collaborate seamlessly in real-time."
   },
   {
-    question: "How does the AI Prompt Assistant work?",
-    answer: "When you type a simple idea, our built-in Gemini AI Assistant automatically analyzes it and rewrites it into a highly detailed, professional-grade prompt, adding crucial details like lighting, camera angles, and textures to get the best possible image."
+    question: "How does real-time collaboration & room sharing work?",
+    answer: "When you start a new creation, you can generate a shared room link and invite teammates or clients. Everyone in the room receives real-time notifications, can view live prompt changes, and sees generated artwork rendered instantly for the entire group."
   },
   {
-    question: "What are Style Tags?",
-    answer: "Style tags are quick-select buttons (like 'Cinematic', 'Anime', or 'Cyberpunk') that automatically inject specific artistic directions into your prompt, ensuring the AI model understands exactly what aesthetic you are aiming for."
+    question: "Can I rejoin previous room sessions?",
+    answer: "Absolutely! All your active and past room sessions are automatically saved under your 'My Creations' dashboard. You can revisit your room history anytime and jump right back into active sessions with one-click rejoin."
   },
   {
-    question: "Are my generated images saved?",
-    answer: "Yes! Any image you generate is automatically saved to your personal 'My Creations' dashboard. For your security and privacy, we employ a 30-day retention policy, meaning images are automatically deleted from our servers 30 days after creation. You can also manually delete them anytime."
+    question: "How does the Gemini AI Prompt Assistant & Style Tags work?",
+    answer: "Simply type a basic concept, and our built-in Gemini AI Assistant rewrites it into a detailed, professional-grade prompt with optimal lighting, framing, and camera angles. Pair it with 1-click Style Tags (like 'Cinematic', 'Cyberpunk', or 'Anime') to lock in your desired aesthetic."
   },
   {
     question: "How does the credit system work?",
-    answer: "Every time you generate an image, 1 credit is deducted from your balance. You get free credits upon signing up, and you can purchase more credits securely via Razorpay in the Pricing section whenever you run out."
+    answer: "Each image generation in a studio room consumes 1 credit from your balance. New users get free starter credits upon registration, and additional credit packs can be purchased securely through Razorpay in the Pricing section."
   }
 ];
 
@@ -34,53 +34,63 @@ const Faq = () => {
 
   return (
     <Motion.div
-      initial={{ opacity: 0.2, y: 50 }}
+      initial={{ opacity: 0, y: 50 }}
       transition={{ duration: 0.8 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      className="max-w-4xl mx-auto py-16 px-6"
+      className="max-w-4xl mx-auto py-12 sm:py-20 px-4 sm:px-6"
     >
-      <div className="text-center mb-12">
-        <h1 className="text-3xl sm:text-4xl font-semibold mb-2 text-gray-900 dark:text-white transition-colors">
+      {/* Header Section */}
+      <div className="text-center mb-10 sm:mb-14">
+        <span className="text-blue-600 dark:text-blue-400 font-semibold uppercase tracking-widest text-xs sm:text-sm mb-2 block transition-colors">
+          Got Questions?
+        </span>
+        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-3 text-gray-900 dark:text-white transition-colors">
           Frequently Asked Questions
         </h1>
-        <p className="text-gray-500 dark:text-gray-400">Everything you need to know about the product and how it works.</p>
+        <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-lg max-w-xl mx-auto transition-colors">
+          Everything you need to know about real-time co-creation, shared rooms, and credits.
+        </p>
       </div>
 
+      {/* Accordion Container */}
       <div className="flex flex-col gap-4">
         {faqs.map((faq, index) => {
           const isOpen = openIndex === index;
           return (
             <div 
               key={index} 
-              className={`border rounded-2xl overflow-hidden transition-colors duration-300 ${
+              className={`border rounded-2xl overflow-hidden transition-all duration-300 ${
                 isOpen 
-                  ? 'border-blue-500 bg-white dark:bg-gray-800 shadow-md' 
-                  : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 hover:bg-white dark:hover:bg-gray-800'
+                  ? 'border-blue-500/80 bg-white dark:bg-gray-800 shadow-md ring-1 ring-blue-500/20' 
+                  : 'border-gray-200 dark:border-gray-700/80 bg-gray-50/50 dark:bg-gray-800/40 hover:bg-white dark:hover:bg-gray-800'
               }`}
             >
               <button
                 onClick={() => toggleFaq(index)}
-                className="flex justify-between items-center w-full p-5 text-left focus:outline-none"
+                className="flex justify-between items-center w-full p-4 sm:p-5 text-left focus:outline-none cursor-pointer gap-4"
+                aria-expanded={isOpen}
               >
-                <span className="font-medium text-gray-900 dark:text-white text-lg">
+                <span className="font-semibold text-gray-900 dark:text-white text-base sm:text-lg transition-colors">
                   {faq.question}
                 </span>
                 <ChevronDown 
-                  className={`text-gray-500 dark:text-gray-400 transition-transform duration-300 ${isOpen ? 'rotate-180 text-blue-500' : ''}`} 
+                  className={`text-gray-500 dark:text-gray-400 shrink-0 transition-transform duration-300 ${
+                    isOpen ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+                  }`} 
                   size={20} 
                 />
               </button>
 
-              <AnimatePresence>
+              <AnimatePresence initial={false}>
                 {isOpen && (
                   <Motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.3 }}
+                    transition={{ duration: 0.3, ease: 'easeInOut' }}
                   >
-                    <div className="px-5 pb-5 pt-0 text-gray-600 dark:text-gray-300 leading-relaxed border-t border-gray-100 dark:border-gray-700 mt-2 pt-4">
+                    <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-gray-100 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 text-sm sm:text-base leading-relaxed transition-colors">
                       {faq.answer}
                     </div>
                   </Motion.div>

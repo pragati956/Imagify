@@ -1,121 +1,170 @@
-import express from 'express'
-import cors from 'cors'
-import 'dotenv/config'
-import { createServer } from 'http' 
-import { Server } from 'socket.io' 
-import userRouter from './routes/userRoutes.js'
-import connectDB from './config/mongodb.js'
-import imageRouter from './routes/imageRoutes.js'
-import projectRouter from './routes/projectRoutes.js' 
+import express from 'express';
+import cors from 'cors';
+import 'dotenv/config';
+import { createServer } from 'http'; 
+import { Server } from 'socket.io'; 
 
-const app = express()
-const PORT = process.env.PORT || 4000
+import connectDB from './config/mongodb.js';
+import userRouter from './routes/userRoutes.js';
+import imageRouter from './routes/imageRoutes.js';
+import projectRouter from './routes/projectRoutes.js';
 
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+// HTTP Server Setup
 const httpServer = createServer(app);
 
+// Socket.IO Setup with CORS configuration
 const io = new Server(httpServer, {
   cors: {
-    origin: "*", 
+    origin: process.env.CLIENT_URL || "*", 
     methods: ["GET", "POST"]
   }
 });
 
-// Attach IO to express so controllers can use it
+// Attach Socket.IO instance to Express app (enables use in controllers via req.app.get('io'))
 app.set('io', io);
 
-app.use(express.json())
-app.use(cors())
+// Middleware
+app.use(express.json());
+app.use(cors({
+  origin: process.env.CLIENT_URL || "*",
+  methods: ["GET", "POST", "PUT", "DELETE"],
+  allowedHeaders: ["Content-Type", "token"]
+}));
 
-connectDB()
-app.use('/api/user', userRouter)
-app.use('/api/image', imageRouter)
-app.use('/api/projects', projectRouter) 
+// Connect to MongoDB
+connectDB();
 
-// --- SOCKET LOGIC ---
+// API Routes
+app.use('/api/user', userRouter);
+app.use('/api/image', imageRouter);
+app.use('/api/projects', projectRouter);
+
+// --- REAL-TIME SOCKET.IO ENGINE ---
 const roomStates = {}; 
 
 io.on("connection", (socket) => {
   
-  // NEW: Register user for private global notifications
+  // 1. REGISTER USER FOR PRIVATE NOTIFICATIONS (e.g., project invites)
   socket.on("register_user", (userId) => {
-      socket.join(String(userId)); // User joins their own private room
+    if (userId) {
+      socket.join(String(userId));
+    }
   });
 
-  // 1. JOIN ROOM
+  // 2. JOIN PROJECT WORKSPACE (For ProjectWorkspace.jsx real-time updates)
+  socket.on("join_project_workspace", ({ projectId }) => {
+    if (projectId) {
+      socket.join(String(projectId));
+    }
+  });
+
+  socket.on("leave_project_workspace", ({ projectId }) => {
+    if (projectId) {
+      socket.leave(String(projectId));
+    }
+  });
+
+  // 3. JOIN LIVE COLLABORATION ROOM
   socket.on("join_room", ({ roomId, userName }) => {
+    if (!roomId) return;
     socket.join(roomId);
     
     if (!roomStates[roomId]) {
       roomStates[roomId] = { prompt: "", users: [] };
     }
     
-    if (!roomStates[roomId].users.find(u => u.id === socket.id)) {
-       roomStates[roomId].users.push({ id: socket.id, name: userName });
+    // Prevent duplicate entries for the same socket connection
+    if (!roomStates[roomId].users.some(u => u.id === socket.id)) {
+      roomStates[roomId].users.push({ id: socket.id, name: userName || 'Anonymous' });
     }
 
     socket.emit("room_state", {
       prompt: roomStates[roomId].prompt,
       users: roomStates[roomId].users,
-      message: `Welcome to the room, ${userName}!`
+      message: `Welcome to the canvas, ${userName || 'User'}!`
     });
 
     socket.to(roomId).emit("user_joined", {
-      message: `${userName} has joined the room.`,
+      message: `${userName || 'A user'} has joined the canvas.`,
       users: roomStates[roomId].users
     });
   });
 
-  // 2. REAL-TIME PROMPT SYNC
+  // 4. REAL-TIME PROMPT SYNC
   socket.on("send_prompt_update", (data) => {
-    if (roomStates[data.roomId]) {
+    if (data?.roomId && roomStates[data.roomId]) {
       roomStates[data.roomId].prompt = data.prompt;
+      socket.to(data.roomId).emit("receive_prompt_update", data.prompt);
     }
-    socket.to(data.roomId).emit("receive_prompt_update", data.prompt);
   });
 
-  // 3. LIVE GENERATION INDICATOR
+  // 5. LIVE GENERATION INDICATOR
   socket.on("generating_start", ({ roomId, userName, prompt }) => {
-    socket.to(roomId).emit("user_is_generating", { userName, prompt });
-  });
-
-  // 4. BROADCAST NEW IMAGE 
-  socket.on("new_image_generated", ({ roomId, newImage }) => {
-    io.in(roomId).emit("room_new_generation", newImage);
-  });
-
-  // 5. LEAVE ROOM
-  socket.on("leave_room", ({ roomId, userName }) => {
-    socket.leave(roomId);
-    if (roomStates[roomId]) {
-       roomStates[roomId].users = roomStates[roomId].users.filter(u => u.id !== socket.id);
-       socket.to(roomId).emit("user_left", {
-           message: `${userName} left the room.`,
-           users: roomStates[roomId].users
-       });
+    if (roomId) {
+      socket.to(roomId).emit("user_is_generating", { userName, prompt });
     }
   });
 
-  // 6. DISCONNECT
+  // 6. BROADCAST NEW IMAGE TO CANVAS ROOM
+  socket.on("new_image_generated", ({ roomId, newImage }) => {
+    if (roomId) {
+      io.in(roomId).emit("room_new_generation", newImage);
+    }
+  });
+
+  // 7. LEAVE COLLABORATION ROOM
+  socket.on("leave_room", ({ roomId, userName }) => {
+    if (!roomId) return;
+    socket.leave(roomId);
+    
+    if (roomStates[roomId]) {
+      roomStates[roomId].users = roomStates[roomId].users.filter(u => u.id !== socket.id);
+      
+      socket.to(roomId).emit("user_left", {
+        message: `${userName || 'A user'} left the canvas.`,
+        users: roomStates[roomId].users
+      });
+
+      // Memory Cleanup: Delete empty room state
+      if (roomStates[roomId].users.length === 0) {
+        delete roomStates[roomId];
+      }
+    }
+  });
+
+  // 8. DISCONNECT HANDLER
   socket.on("disconnect", () => {
     for (const roomId in roomStates) {
-        const userIndex = roomStates[roomId].users.findIndex(u => u.id === socket.id);
-        if (userIndex !== -1) {
-            const user = roomStates[roomId].users[userIndex];
-            roomStates[roomId].users.splice(userIndex, 1);
-            socket.to(roomId).emit("user_left", {
-                message: `${user.name} disconnected.`,
-                users: roomStates[roomId].users
-            });
+      const userIndex = roomStates[roomId].users.findIndex(u => u.id === socket.id);
+      
+      if (userIndex !== -1) {
+        const user = roomStates[roomId].users[userIndex];
+        roomStates[roomId].users.splice(userIndex, 1);
+        
+        socket.to(roomId).emit("user_left", {
+          message: `${user.name} disconnected.`,
+          users: roomStates[roomId].users
+        });
+
+        // Memory Cleanup: Delete empty room state
+        if (roomStates[roomId].users.length === 0) {
+          delete roomStates[roomId];
         }
+      }
     }
   });
 });
-// --- END SOCKET LOGIC ---
+// --- END SOCKET ENGINE ---
 
+// Healthcheck Endpoint
 app.get('/', (req, res) => {
-  res.send("API Working")
-})
+  res.status(200).json({ status: "ok", message: "AI Workspace API Running" });
+});
 
+// Start Server
 httpServer.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`)
-})
+  console.log(`🚀 Server running on port ${PORT}`);
+});

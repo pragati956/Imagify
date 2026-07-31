@@ -16,8 +16,10 @@ const badWordsModule = require("bad-words");
 const FilterConstructor = badWordsModule.Filter || badWordsModule.default || badWordsModule;
 const customFilter = new FilterConstructor();
 
+// Remove soft words from profanity list
 customFilter.removeWords("shot", "shoot", "shooting");
 
+// Blocked content filters
 const blockedContentPatterns = [
     /\b(graphic\s+violence|violent\s+scene|explicit\s+violence)\b/i,
     /\b(blood|bloody|bloodbath|bloodshed|blood splatter|splatter)\b/i,
@@ -36,6 +38,7 @@ const isRestrictedPrompt = (prompt) => {
     return blockedContentPatterns.some((pattern) => pattern.test(prompt));
 };
 
+// --- ENHANCE PROMPT CONTROLLER ---
 const enhancePrompt = async (req, res) => {
   try {
     const { prompt } = req.body;
@@ -60,134 +63,7 @@ const enhancePrompt = async (req, res) => {
   }
 };
 
-// const generateImage = async (req, res) => {
-//     try {
-//         const userId = String(req.userId);
-//         // FIXED: Extracted projectId here!
-//         const { prompt, roomId, projectId } = req.body; 
-//         const file = req.file; 
-//         const user = await userModel.findById(userId);
-
-//         if (!user || !prompt) {
-//             return res.json({ success: false, message: "Missing Details" });
-//         }
-
-//         if (isRestrictedPrompt(prompt)) {
-//             return res.json({
-//                 success: false,
-//                 message: "Restricted language detected in prompt. Image cannot be generated."
-//             });
-//         }
-
-//         if (user.creditBalance <= 0) {
-//             return res.json({ success: false, message: "No Credit Balance", creditBalance: user.creditBalance });
-//         }
-
-//         // --- 1. COLLABORATION GENERATION STATUS ---
-//         const io = req.app.get('io'); 
-//         if (roomId && io) {
-//             io.to(roomId).emit('user_is_generating', {
-//                 userName: user.name,
-//                 prompt: prompt
-//             });
-//         }
-
-//         const clipdropApiKey = process.env.CLIPDROP_ID;
-//         if (!clipdropApiKey) {
-//             return res.json({ success: false, message: "Missing Clipdrop API key." });
-//         }
-        
-//         let finalPrompt = prompt;
-//         if (file) {
-//             finalPrompt = await optimizePrompt(prompt, file);
-//         }
-
-//         const formData = new FormData();
-//         formData.append("prompt", finalPrompt);
-
-//         const apiUrl = "https://clipdrop-api.co/text-to-image/v1";
-//         const requestHeaders = {
-//             'x-api-key': clipdropApiKey,
-//             ...formData.getHeaders()
-//         };
-
-//         const response = await axios.post(apiUrl, formData, {
-//             headers: requestHeaders,
-//             responseType: 'arraybuffer'
-//         });
-
-//         const base64Image = Buffer.from(response.data, 'binary').toString('base64');
-//         const resultImage = `data:image/png;base64,${base64Image}`;
-
-//         // Save to General Global Image Collection
-//         const newImage = await imageModel.create({
-//             userId,
-//             userName: user.name,
-//             prompt: finalPrompt,
-//             image: resultImage,
-//             roomId: roomId || null 
-//         });
-
-//         // --- NEW: SAVE TO PROJECT WORKSPACE IF PROJECT ID EXISTS ---
-//         if (projectId) {
-//             await assetModel.create({
-//                 projectId,
-//                 imageUrl: resultImage,
-//                 prompt: finalPrompt,
-//                 createdBy: user.name
-//             });
-
-//             await promptHistoryModel.create({
-//                 projectId,
-//                 prompt: prompt,
-//                 enhancedPrompt: finalPrompt !== prompt ? finalPrompt : null,
-//                 createdBy: user.name
-//             });
-
-//             await activityModel.create({
-//                 projectId,
-//                 user: user.name,
-//                 action: "Generated a new image"
-//             });
-
-//             await projectModel.findByIdAndUpdate(projectId, { 
-//                 updatedAt: Date.now(),
-//                 coverImage: resultImage // Update project cover 
-//             });
-//         }
-
-//         // Deduct Credit
-//         await userModel.findByIdAndUpdate(user._id, { creditBalance: user.creditBalance - 1 });
-
-//         // --- 2. LIVE BROADCASTING FOR COLLABORATION ROOMS ---
-//         if (roomId && io) {
-//             io.to(roomId).emit('room_new_generation', {
-//                 _id: newImage._id,
-//                 userId: userId,
-//                 userName: user.name,
-//                 prompt: finalPrompt,
-//                 image: resultImage,
-//                 createdAt: newImage.createdAt
-//             });
-//         }
-
-//         res.json({
-//             success: true,
-//             message: "Image Generated",
-//             creditBalance: user.creditBalance - 1,
-//             resultImage,
-//             originalPrompt: finalPrompt 
-//         });
-
-//     } catch (error) {
-//         if (error.response?.data) {
-//             const errText = Buffer.from(error.response.data).toString('utf-8');
-//             return res.json({ success: false, message: `Clipdrop error: ${errText}` });
-//         }
-//         res.json({ success: false, message: error.message });
-//     }
-// }
-
+// --- GENERATE IMAGE CONTROLLER ---
 const generateImage = async (req, res) => {
     try {
         const userId = String(req.userId);
@@ -210,7 +86,7 @@ const generateImage = async (req, res) => {
             return res.json({ success: false, message: "No Credit Balance", creditBalance: user.creditBalance });
         }
 
-        // --- 1. COLLABORATION GENERATION STATUS ---
+        // 1. Live Socket Status for Collab Rooms
         const io = req.app.get('io'); 
         if (roomId && io) {
             io.to(roomId).emit('user_is_generating', {
@@ -224,16 +100,16 @@ const generateImage = async (req, res) => {
             finalPrompt = await optimizePrompt(prompt, file);
         }
 
-        // --- POLLINATIONS.AI ENGINE (Free & Unlimited) ---
-        // Upgraded Pollinations URL using FLUX model for higher realism & prompt adherence
+        // 2. Pollinations.ai FLUX Engine Integration
         const encodedPrompt = encodeURIComponent(finalPrompt);
         const seed = Math.floor(Math.random() * 1000000);
         const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&seed=${seed}&nologo=true&model=flux`;
+        
         const response = await axios.get(imageUrl, { responseType: 'arraybuffer' });
         const base64Image = Buffer.from(response.data, 'binary').toString('base64');
         const resultImage = `data:image/png;base64,${base64Image}`;
 
-        // Save to General Global Image Collection
+        // 3. Save to Main Image Collection
         const newImage = await imageModel.create({
             userId,
             userName: user.name,
@@ -242,7 +118,7 @@ const generateImage = async (req, res) => {
             roomId: roomId || null 
         });
 
-        // --- SAVE TO PROJECT WORKSPACE IF PROJECT ID EXISTS ---
+        // 4. Save to Project Workspace (If generated inside a project)
         if (projectId) {
             await assetModel.create({
                 projectId,
@@ -270,10 +146,14 @@ const generateImage = async (req, res) => {
             });
         }
 
-        // Deduct Credit
-        await userModel.findByIdAndUpdate(user._id, { creditBalance: user.creditBalance - 1 });
+        // 5. Deduct User Credit Balance
+        const updatedUser = await userModel.findByIdAndUpdate(
+            user._id, 
+            { creditBalance: user.creditBalance - 1 },
+            { returnDocument: 'after' }
+        );
 
-        // --- 2. LIVE BROADCASTING FOR COLLABORATION ROOMS ---
+        // 6. Real-time Socket Broadcast for Collab Rooms
         if (roomId && io) {
             io.to(roomId).emit('room_new_generation', {
                 _id: newImage._id,
@@ -287,22 +167,32 @@ const generateImage = async (req, res) => {
 
         res.json({
             success: true,
-            message: "Image Generated",
-            creditBalance: user.creditBalance - 1,
+            message: "Image Generated Successfully",
+            creditBalance: updatedUser.creditBalance,
             resultImage,
             originalPrompt: finalPrompt 
         });
 
     } catch (error) {
+        console.error("Generate Image Error:", error);
         res.json({ success: false, message: error.message });
     }
-}
+};
 
+// --- GET USER CREATIONS (MY CREATIONS) ---
 const getUserCreations = async (req, res) => {
     try {
         const userId = String(req.userId); 
-        const { search } = req.query;
-        let query = { userId };
+        const { search, roomId } = req.query;
+
+        let query = {};
+
+        // If roomId is provided in query, fetch room creations, else fetch user's creations
+        if (roomId) {
+            query.roomId = roomId;
+        } else {
+            query.userId = userId;
+        }
 
         if (search) {
             query.prompt = { $regex: search, $options: "i" }; 
@@ -315,6 +205,7 @@ const getUserCreations = async (req, res) => {
     }
 };
 
+// --- DELETE CREATION ---
 const deleteCreation = async (req, res) => {
     try {
         const userId = String(req.userId); 
@@ -336,6 +227,7 @@ const deleteCreation = async (req, res) => {
     }
 };
 
+// --- GET ROOM CREATIONS (FOR COLLAB GALLERY) ---
 const getRoomCreations = async (req, res) => {
     try {
         const { roomId } = req.params;

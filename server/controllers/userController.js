@@ -3,10 +3,13 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import Razorpay from "razorpay";
 import transactionModel from "../models/transactionModel.js";
+import crypto from "crypto";
 
+// --- REGISTER USER ---
 const registerUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
+
     if (!name || !email || !password) {
       return res.json({ success: false, message: "Missing Details" });
     }
@@ -26,14 +29,24 @@ const registerUser = async (req, res) => {
     });
 
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
-    // NEW: Passed _id and email
-    res.json({ success: true, token, user: { name: user.name, _id: user._id, email: user.email } });
+
+    res.json({ 
+      success: true, 
+      token, 
+      user: { 
+        _id: user._id, 
+        name: user.name, 
+        email: user.email,
+        creditBalance: user.creditBalance 
+      } 
+    });
 
   } catch (error) {
     res.json({ success: false, message: error.message });
   }
 };
 
+// --- LOGIN USER ---
 const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -49,14 +62,24 @@ const loginUser = async (req, res) => {
     }
 
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
-    // NEW: Passed _id and email
-    res.json({ success: true, token, user: { name: user.name, _id: user._id, email: user.email } });
+
+    res.json({ 
+      success: true, 
+      token, 
+      user: { 
+        _id: user._id, 
+        name: user.name, 
+        email: user.email,
+        creditBalance: user.creditBalance 
+      } 
+    });
 
   } catch (error) {
     res.json({ success: false, message: error.message });
   }
 };
 
+// --- GET USER CREDITS & DATA ---
 const userCredits = async (req, res) => {
   try {
     const user = await userModel.findById(req.userId);
@@ -67,8 +90,12 @@ const userCredits = async (req, res) => {
     res.json({
       success: true,
       credits: user.creditBalance,
-      // NEW: Passed _id and email
-      user: { name: user.name, _id: user._id, email: user.email },
+      user: { 
+        _id: user._id, 
+        name: user.name, 
+        email: user.email,
+        creditBalance: user.creditBalance 
+      },
     });
 
   } catch (error) {
@@ -76,11 +103,13 @@ const userCredits = async (req, res) => {
   }
 };
 
+// --- RAZORPAY INSTANCE ---
 const razorpayInstance = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
+// --- CREATE PAYMENT ORDER ---
 const paymentRazorpay = async (req, res) => {
   try {
     const userId = req.userId;
@@ -112,8 +141,7 @@ const paymentRazorpay = async (req, res) => {
   }
 };
 
-import crypto from "crypto";
-
+// --- VERIFY RAZORPAY PAYMENT ---
 const verifyRazorpay = async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
@@ -132,16 +160,27 @@ const verifyRazorpay = async (req, res) => {
     const transaction = await transactionModel.findById(orderInfo.receipt);
 
     if (!transaction || transaction.payment) {
-      return res.json({ success: false, message: "Invalid Transaction" });
+      return res.json({ success: false, message: "Invalid or Already Processed Transaction" });
     }
 
     const user = await userModel.findById(transaction.userId);
-    await userModel.findByIdAndUpdate(user._id, {
-      creditBalance: user.creditBalance + transaction.credits
-    });
+    if (!user) {
+      return res.json({ success: false, message: "User not found for this transaction" });
+    }
+
+    const updatedUser = await userModel.findByIdAndUpdate(
+      user._id, 
+      { creditBalance: user.creditBalance + transaction.credits },
+      { new: true }
+    );
 
     await transactionModel.findByIdAndUpdate(transaction._id, { payment: true });
-    res.json({ success: true, message: "Credits Added Successfully" });
+
+    res.json({ 
+      success: true, 
+      message: "Credits Added Successfully", 
+      creditBalance: updatedUser.creditBalance 
+    });
 
   } catch (error) {
     res.json({ success: false, message: error.message });

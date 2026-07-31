@@ -71,7 +71,7 @@ const MyCreations = () => {
         }
     }, [search, allImages]);
 
-    // Safe Image Download Function (Works for Cloudinary & CORS enabled URLs)
+    // Safe Image Download Function
     const handleDownload = async (imageUrl, imageId) => {
         try {
             const response = await fetch(imageUrl);
@@ -87,7 +87,6 @@ const MyCreations = () => {
             toast.success("Download started!");
         } catch (err) {
             console.error("Download failed", err);
-            // Fallback opening link directly
             window.open(imageUrl, '_blank');
         }
     };
