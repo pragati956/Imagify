@@ -99,6 +99,44 @@ export const getProjectDetails = async (req, res) => {
         res.status(500).json({ success: false, message: error.message });
     }
 };
+// DELETE /api/projects/:id
+export const deleteProject = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.userId; // Fixed: using req.userId from userAuth middleware
+
+        // 1. Project find karein (using projectModel)
+        const project = await projectModel.findById(id);
+
+        if (!project) {
+            return res.status(404).json({ success: false, message: "Project not found" });
+        }
+
+        // 2. Owner Verification (Sirf Owner hi delete kar sakta hai)
+        if (String(project.owner) !== String(userId)) {
+            return res.status(403).json({ 
+                success: false, 
+                message: "Unauthorized! Only the project owner can delete this project." 
+            });
+        }
+
+        // 3. Clean up all related data in parallel (Assets, Prompts, Messages, Activities, Notifications)
+        await Promise.all([
+            projectModel.findByIdAndDelete(id),
+            assetModel.deleteMany({ projectId: id }),
+            promptHistoryModel.deleteMany({ projectId: id }),
+            messageModel.deleteMany({ projectId: id }),
+            activityModel.deleteMany({ projectId: id }),
+            notificationModel.deleteMany({ project: id })
+        ]);
+
+        return res.status(200).json({ success: true, message: "Project and all related data deleted successfully" });
+
+    } catch (error) {
+        console.error("Delete Project Error:", error);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
 
 // 1. INVITE MEMBER (Creates Notification)
 export const inviteProjectMember = async (req, res) => {

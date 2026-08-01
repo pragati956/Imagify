@@ -24,7 +24,7 @@ const Collaboration = () => {
     const { roomId } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const { user, backendUrl, generateImage, enhancePrompt, token, isAuthLoading } = useContext(AppContext); // <--- Add isAuthLoading
+    const { user, backendUrl, generateImage, enhancePrompt, token, isAuthLoading } = useContext(AppContext);
     
     // Standard States
     const [input, setInput] = useState(location.state?.initialPrompt || "");
@@ -124,7 +124,7 @@ const Collaboration = () => {
 
     // Socket Initialization & Event Handlers
     useEffect(() => {
-        if (isAuthLoading) return; // <--- ADD THIS GUARD
+        if (isAuthLoading) return;
         
         if (!user) {
             toast.error("Please login to join a collaboration room.");
@@ -174,7 +174,6 @@ const Collaboration = () => {
             setGeneratingStatus(""); // Clear status bar
             
             setRoomGallery(prev => {
-                // Strict check: match by Mongo _id OR by image data string
                 const exists = prev.some(img => 
                     (newImage._id && img._id === newImage._id) || 
                     (img.image === newImage.image)
@@ -268,7 +267,6 @@ const Collaboration = () => {
 
         setIsGenerating(true);
 
-        // Notify room that generation has started
         socketRef.current?.emit("generating_start", { 
             roomId, 
             userName: user.name, 
@@ -279,8 +277,6 @@ const Collaboration = () => {
             const tagPrefix = selectedTags.length > 0 ? `${selectedTags.join(", ")} style, highly detailed. ` : "";
             const finalPrompt = `${tagPrefix}${basePromptToUse}`;
 
-            // Call the backend API.
-            // Backend will process image AND emit 'room_new_generation' socket event automatically!
             await generateImage(finalPrompt, referenceImage, roomId);
             
         } catch (err) {
@@ -298,7 +294,6 @@ const Collaboration = () => {
             animate={{ opacity: 1, y: 0 }} 
             className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 min-h-[80vh] flex flex-col gap-6"
         >
-            
             {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm gap-4 sm:gap-0">
                 <div className="flex items-center gap-4">
@@ -474,13 +469,16 @@ const Collaboration = () => {
                 </div>
 
             </div>
-            {/* INJECT CHATBOX HERE */}
-            <Chatbox 
-                socket={socketRef.current} 
-                roomIdentifier={roomId} 
-                isPersistent={false} 
-                user={user} 
-            />
+
+            {/* STICKY TOP-RIGHT CHATBOX (POSITIONED BELOW NAVBAR) */}
+            <div className="fixed top-20 right-4 sm:top-24 sm:right-6 z-50 pointer-events-auto max-w-[calc(100vw-2rem)]">
+                <Chatbox 
+                    socket={socketRef.current} 
+                    roomIdentifier={roomId} 
+                    isPersistent={false} 
+                    user={user} 
+                />
+            </div>
         </Motion.div>
     );
 };

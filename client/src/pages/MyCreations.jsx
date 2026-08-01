@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { AppContext } from '../context/AppContext';
-import { motion as Motion } from 'motion/react';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, Wand2, Image as ImageIcon, Users, Clock, Play, Trash2 } from 'lucide-react'; 
+import { 
+    ArrowLeft, Download, Wand2, Image as ImageIcon, 
+    Users, Clock, Play, Trash2, AlertTriangle, X, Loader2 
+} from 'lucide-react'; 
 
 // --- SKELETON COMPONENT ---
 const SkeletonCard = () => (
@@ -34,6 +37,30 @@ const MyCreations = () => {
     const [filteredImages, setFilteredImages] = useState([]);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
+
+    // --- State for Reconfirmation Modal ---
+    const [confirmModal, setConfirmModal] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        icon: null,
+        confirmText: '',
+        onConfirm: null,
+        loading: false
+    });
+
+    const closeConfirmModal = () => {
+        setConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null, loading: false }));
+    };
+
+    // Close modal on Escape key press
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape' && confirmModal.isOpen) closeConfirmModal();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [confirmModal.isOpen]);
 
     const fetchCreations = useCallback(async () => {
         try {
@@ -91,10 +118,9 @@ const MyCreations = () => {
         }
     };
 
-    // Delete with User Confirmation
-    const handleDelete = async (imageId) => {
-        if (!window.confirm("Are you sure you want to delete this creation?")) return;
-
+    // Execute Delete via API
+    const executeDelete = async (imageId) => {
+        setConfirmModal(prev => ({ ...prev, loading: true }));
         try {
             const { data } = await axios.delete(backendUrl + `/api/image/creations/${imageId}`, {
                 headers: { token }
@@ -103,12 +129,28 @@ const MyCreations = () => {
                 toast.success("Creation deleted");
                 setAllImages(prev => prev.filter(img => img._id !== imageId));
                 setFilteredImages(prev => prev.filter(img => img._id !== imageId));
+                closeConfirmModal();
             } else {
                 toast.error(data.message);
+                setConfirmModal(prev => ({ ...prev, loading: false }));
             }
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error.message || "Failed to delete creation");
+            setConfirmModal(prev => ({ ...prev, loading: false }));
         }
+    };
+
+    // Open Confirmation Modal for Deletion
+    const requestDelete = (imageId) => {
+        setConfirmModal({
+            isOpen: true,
+            title: 'Delete Creation?',
+            message: 'Are you sure you want to delete this creation? This action cannot be undone and will permanently remove the image.',
+            icon: <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />,
+            confirmText: 'Delete Permanently',
+            onConfirm: () => executeDelete(imageId),
+            loading: false
+        });
     };
 
     const handleContinueWork = (roomId, prompt) => {
@@ -247,9 +289,9 @@ const MyCreations = () => {
                                             </button>
                                         </div>
 
-                                        {/* Delete Button */}
+                                        {/* Custom Delete Trigger */}
                                         <button 
-                                            onClick={() => handleDelete(item._id)}
+                                            onClick={() => requestDelete(item._id)}
                                             className="flex items-center gap-1 text-red-500 hover:text-red-700 text-xs font-semibold px-3 py-1.5 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 rounded-full transition-colors"
                                         >
                                             <Trash2 size={12} />
@@ -262,6 +304,68 @@ const MyCreations = () => {
                     })}
                 </div>
             )}
+
+            {/* --- RECONFIRMATION MODAL --- */}
+            <AnimatePresence>
+                {confirmModal.isOpen && (
+                    <Motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+                        onClick={(e) => e.target === e.currentTarget && !confirmModal.loading && closeConfirmModal()}
+                    >
+                        <Motion.div 
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white dark:bg-gray-800 p-6 rounded-2xl w-full max-w-md shadow-2xl border dark:border-gray-700 relative"
+                        >
+                            <div className="flex flex-col items-center text-center">
+                                <div className="w-14 h-14 rounded-full bg-red-50 dark:bg-red-950/50 flex items-center justify-center mb-4 border border-red-100 dark:border-red-900">
+                                    {confirmModal.icon}
+                                </div>
+                                
+                                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">{confirmModal.title}</h3>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 mb-8">{confirmModal.message}</p>
+                                
+                                <div className="flex gap-3 w-full">
+                                    <button 
+                                        onClick={closeConfirmModal}
+                                        disabled={confirmModal.loading}
+                                        className="flex-1 px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-700/50 transition disabled:opacity-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button 
+                                        onClick={confirmModal.onConfirm}
+                                        disabled={confirmModal.loading}
+                                        className="flex-1 px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                                    >
+                                        {confirmModal.loading ? (
+                                            <>
+                                                <Loader2 size={16} className="animate-spin" /> Deleting...
+                                            </>
+                                        ) : (
+                                            confirmModal.confirmText
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Close button in top right */}
+                            <button 
+                                onClick={closeConfirmModal} 
+                                disabled={confirmModal.loading}
+                                className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition disabled:opacity-50"
+                            >
+                                <X size={20} />
+                            </button>
+                        </Motion.div>
+                    </Motion.div>
+                )}
+            </AnimatePresence>
         </Motion.div>
     );
 };

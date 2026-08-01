@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { AppContext } from '../context/AppContext';
-import { motion as Motion } from 'motion/react';
+import { motion as Motion, AnimatePresence } from 'motion/react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { FolderPlus, Users, FolderOpen, X, Loader2, Calendar, Tag } from 'lucide-react';
+import { FolderPlus, Users, FolderOpen, X, Loader2, Calendar, Trash2, AlertTriangle } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 // --- SKELETON LOADER COMPONENT ---
@@ -30,7 +30,12 @@ const Projects = () => {
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    
+    // Modals state
     const [showModal, setShowModal] = useState(false);
+    const [deleteProjectId, setDeleteProjectId] = useState(null); // 🛑 Track project to delete
+
     const [newProject, setNewProject] = useState({ 
         title: '', 
         description: '', 
@@ -38,6 +43,11 @@ const Projects = () => {
     });
 
     const CATEGORIES = ['Poster', 'Banner', 'Social Media', 'UI/UX Design', 'Branding', 'Other'];
+
+    const handleCloseModal = useCallback(() => {
+        setShowModal(false);
+        setNewProject({ title: '', description: '', category: 'Poster' });
+    }, []);
 
     const fetchProjects = useCallback(async () => {
         try {
@@ -61,6 +71,7 @@ const Projects = () => {
         else setLoading(false);
     }, [token, fetchProjects]);
 
+    // --- CREATE PROJECT HANDLER ---
     const handleCreateProject = async (e) => {
         e.preventDefault();
         if (!newProject.title.trim()) return toast.error("Please enter a project title");
@@ -72,8 +83,7 @@ const Projects = () => {
             });
             if (data.success) {
                 toast.success("Project Created Successfully!");
-                setShowModal(false);
-                setNewProject({ title: '', description: '', category: 'Poster' });
+                handleCloseModal();
                 fetchProjects();
             } else {
                 toast.error(data.message);
@@ -82,6 +92,30 @@ const Projects = () => {
             toast.error(error.response?.data?.message || error.message);
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    // --- CONFIRM & EXECUTE DELETE ---
+    const confirmDeleteProject = async () => {
+        if (!deleteProjectId) return;
+
+        setDeleting(true);
+        try {
+            const { data } = await axios.delete(`${backendUrl}/api/projects/${deleteProjectId}`, {
+                headers: { token }
+            });
+
+            if (data.success) {
+                toast.success("Project deleted successfully!");
+                setProjects(prev => prev.filter(proj => proj._id !== deleteProjectId));
+                setDeleteProjectId(null); // Close modal
+            } else {
+                toast.error(data.message || "Failed to delete project");
+            }
+        } catch (error) {
+            toast.error(error.response?.data?.message || "Failed to delete project");
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -98,7 +132,7 @@ const Projects = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="max-w-7xl mx-auto py-10 px-4 min-h-[80vh]"
+            className="max-w-7xl mx-auto py-6 sm:py-10 px-4 min-h-[80vh]"
         >
             {/* Top Bar Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
@@ -108,7 +142,7 @@ const Projects = () => {
                             &larr; Back to Home
                         </button>
                     </div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">My Projects</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">My Projects</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                         Manage and collaborate on your design workspace
                     </p>
@@ -124,10 +158,11 @@ const Projects = () => {
             {/* Grid Content */}
             {loading ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <SkeletonCard key={n} />)}
+                    {Array.from({ length: 8 }).map((_, idx) => (
+                        <SkeletonCard key={idx} />
+                    ))}
                 </div>
             ) : projects.length === 0 ? (
-                /* Empty State */
                 <Motion.div 
                     initial={{ scale: 0.95, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
@@ -160,7 +195,7 @@ const Projects = () => {
                                 whileHover={{ y: -4 }}
                                 transition={{ duration: 0.2 }}
                                 onClick={() => navigate(`/project/${proj._id}`)}
-                                className="bg-white dark:bg-gray-800 rounded-xl shadow-sm hover:shadow-md border border-gray-200 dark:border-gray-700 cursor-pointer overflow-hidden flex flex-col h-64 transition-all group"
+                                className="bg-white dark:bg-gray-800 rounded-xl shadow-sm hover:shadow-md border border-gray-200 dark:border-gray-700 cursor-pointer overflow-hidden flex flex-col h-64 transition-all group relative"
                             >
                                 <div className="h-32 bg-gray-100 dark:bg-gray-900 flex items-center justify-center border-b border-gray-100 dark:border-gray-700/60 overflow-hidden relative">
                                     {proj.coverImage ? (
@@ -172,9 +207,22 @@ const Projects = () => {
                                     ) : (
                                         <FolderOpen size={40} className="text-gray-300 dark:text-gray-600 group-hover:scale-110 transition-transform duration-300" />
                                     )}
+
                                     <span className="absolute top-2 right-2 bg-black/60 backdrop-blur-md text-white text-[10px] px-2 py-0.5 rounded-full capitalize">
                                         {proj.category || 'General'}
                                     </span>
+
+                                    {/* 🗑️ Delete Button (Open Custom Delete Modal) */}
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setDeleteProjectId(proj._id); // Open custom delete confirmation
+                                        }}
+                                        title="Delete Project"
+                                        className="absolute top-2 left-2 p-1.5 bg-red-600/90 hover:bg-red-600 text-white rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-200 shadow-md backdrop-blur-sm flex items-center justify-center"
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
                                 </div>
 
                                 <div className="p-4 flex flex-col flex-1 justify-between">
@@ -204,96 +252,152 @@ const Projects = () => {
                 </div>
             )}
 
-            {/* Modal Popup */}
-            {showModal && (
-                <div 
-                    className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-                    onClick={(e) => e.target === e.currentTarget && setShowModal(false)}
-                >
+            {/* --- 1. CREATE PROJECT MODAL --- */}
+            <AnimatePresence>
+                {showModal && (
                     <Motion.div 
-                        initial={{ scale: 0.9, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="bg-white dark:bg-gray-800 p-6 rounded-2xl w-full max-w-md shadow-2xl border dark:border-gray-700 relative"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+                        onClick={(e) => e.target === e.currentTarget && handleCloseModal()}
                     >
-                        <div className="flex justify-between items-center mb-5">
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Create New Project</h2>
-                            <button 
-                                onClick={() => setShowModal(false)}
-                                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleCreateProject} className="flex flex-col gap-4">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                                    Project Title <span className="text-red-500">*</span>
-                                </label>
-                                <input 
-                                    type="text" 
-                                    placeholder="e.g. Gaming Poster Design" 
-                                    required 
-                                    value={newProject.title} 
-                                    onChange={e => setNewProject({...newProject, title: e.target.value})} 
-                                    className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm transition" 
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                                    Category
-                                </label>
-                                <select 
-                                    value={newProject.category} 
-                                    onChange={e => setNewProject({...newProject, category: e.target.value})}
-                                    className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm transition cursor-pointer"
+                        <Motion.div 
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white dark:bg-gray-800 p-6 rounded-2xl w-full max-w-md shadow-2xl border dark:border-gray-700 relative"
+                        >
+                            <div className="flex justify-between items-center mb-5">
+                                <h2 className="text-xl font-bold text-gray-900 dark:text-white">Create New Project</h2>
+                                <button 
+                                    onClick={handleCloseModal}
+                                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition"
                                 >
-                                    {CATEGORIES.map(cat => (
-                                        <option key={cat} value={cat}>{cat}</option>
-                                    ))}
-                                </select>
+                                    <X size={20} />
+                                </button>
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                                    Description (Optional)
-                                </label>
-                                <textarea 
-                                    placeholder="Brief details about this project..." 
-                                    value={newProject.description} 
-                                    onChange={e => setNewProject({...newProject, description: e.target.value})} 
-                                    className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm resize-none h-20 transition" 
-                                />
+                            <form onSubmit={handleCreateProject} className="flex flex-col gap-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                                        Project Title <span className="text-red-500">*</span>
+                                    </label>
+                                    <input 
+                                        type="text" 
+                                        placeholder="e.g. Gaming Poster Design" 
+                                        required 
+                                        value={newProject.title} 
+                                        onChange={e => setNewProject({...newProject, title: e.target.value})} 
+                                        className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm transition" 
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                                        Category
+                                    </label>
+                                    <select 
+                                        value={newProject.category} 
+                                        onChange={e => setNewProject({...newProject, category: e.target.value})}
+                                        className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm transition cursor-pointer"
+                                    >
+                                        {CATEGORIES.map(cat => (
+                                            <option key={cat} value={cat}>{cat}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                                        Description (Optional)
+                                    </label>
+                                    <textarea 
+                                        placeholder="Brief details about this project..." 
+                                        value={newProject.description} 
+                                        onChange={e => setNewProject({...newProject, description: e.target.value})} 
+                                        className="w-full border dark:border-gray-700 rounded-lg p-3 dark:bg-gray-900 text-gray-900 dark:text-white outline-none focus:border-blue-500 text-sm resize-none h-20 transition" 
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-3 mt-3">
+                                    <button 
+                                        type="button" 
+                                        onClick={handleCloseModal} 
+                                        disabled={submitting}
+                                        className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button 
+                                        type="submit" 
+                                        disabled={submitting}
+                                        className="px-5 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium flex items-center gap-2 disabled:opacity-50"
+                                    >
+                                        {submitting ? (
+                                            <>
+                                                <Loader2 size={16} className="animate-spin" /> Creating...
+                                            </>
+                                        ) : (
+                                            "Create Project"
+                                        )}
+                                    </button>
+                                </div>
+                            </form>
+                        </Motion.div>
+                    </Motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* --- 2. CUSTOM DELETE CONFIRMATION MODAL --- */}
+            <AnimatePresence>
+                {deleteProjectId && (
+                    <Motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+                        onClick={(e) => e.target === e.currentTarget && !deleting && setDeleteProjectId(null)}
+                    >
+                        <Motion.div 
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white dark:bg-gray-800 p-6 rounded-2xl w-full max-w-sm shadow-2xl border dark:border-gray-700 text-center relative"
+                        >
+                            <div className="w-12 h-12 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <AlertTriangle size={24} />
                             </div>
 
-                            <div className="flex justify-end gap-3 mt-3">
+                            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Delete Project?</h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
+                                Are you sure you want to delete this project? This action cannot be undone.
+                            </p>
+
+                            <div className="flex gap-3 justify-center">
                                 <button 
                                     type="button" 
-                                    onClick={() => setShowModal(false)} 
-                                    disabled={submitting}
-                                    className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition"
+                                    onClick={() => setDeleteProjectId(null)} 
+                                    disabled={deleting}
+                                    className="w-full py-2.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition font-medium"
                                 >
                                     Cancel
                                 </button>
                                 <button 
-                                    type="submit" 
-                                    disabled={submitting}
-                                    className="px-5 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium flex items-center gap-2 disabled:opacity-50"
+                                    type="button" 
+                                    onClick={confirmDeleteProject} 
+                                    disabled={deleting}
+                                    className="w-full py-2.5 text-sm bg-red-600 hover:bg-red-700 text-white rounded-xl transition font-medium flex items-center justify-center gap-2 disabled:opacity-50"
                                 >
-                                    {submitting ? (
-                                        <>
-                                            <Loader2 size={16} className="animate-spin" /> Creating...
-                                        </>
-                                    ) : (
-                                        "Create Project"
-                                    )}
+                                    {deleting ? <Loader2 size={16} className="animate-spin" /> : "Delete"}
                                 </button>
                             </div>
-                        </form>
+                        </Motion.div>
                     </Motion.div>
-                </div>
-            )}
+                )}
+            </AnimatePresence>
         </Motion.div>
     );
 };
