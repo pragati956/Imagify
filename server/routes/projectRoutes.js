@@ -4,6 +4,7 @@ import {
     getNotifications, respondToInvite, updateMemberRole, removeMember, leaveProject 
 } from "../controllers/projectController.js";
 import userAuth from "../middleware/auth.js";
+import { getProjectMessages } from "../controllers/projectController.js";
 
 const projectRouter = express.Router();
 
@@ -16,5 +17,6 @@ projectRouter.post("/invite/respond", userAuth, respondToInvite);
 projectRouter.patch("/:id/members/:memberId/role", userAuth, updateMemberRole);
 projectRouter.delete("/:id/members/:memberId", userAuth, removeMember);
 projectRouter.delete("/:id/leave", userAuth, leaveProject);
+projectRouter.get("/:id/messages", userAuth, getProjectMessages);
 
 export default projectRouter;
