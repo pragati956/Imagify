@@ -6,6 +6,7 @@ import { motion as Motion } from "motion/react";
 import { toast } from "react-toastify";
 import axios from 'axios';
 import { ArrowLeft, Copy, Users, Sparkles, LogOut, RotateCcw, Image as ImageIcon, X, Download } from 'lucide-react';
+import Chatbox from '../components/common/Chatbox';
 
 const suggestions = [
   "A futuristic cyberpunk city with flying cars at sunset",
@@ -473,6 +474,13 @@ const Collaboration = () => {
                 </div>
 
             </div>
+            {/* INJECT CHATBOX HERE */}
+            <Chatbox 
+                socket={socketRef.current} 
+                roomIdentifier={roomId} 
+                isPersistent={false} 
+                user={user} 
+            />
         </Motion.div>
     );
 };

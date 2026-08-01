@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useEffect, useContext, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppContext } from '../context/AppContext';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { ArrowLeft, Home, FolderOpen, Image as ImageIcon, History, Users, Activity, Sparkles, Download, UserPlus, Clock, AlertCircle, Loader2, Shield, Settings, LogOut, Trash2 } from 'lucide-react';
+import { io } from 'socket.io-client';
+import Chatbox from '../components/common/Chatbox';
 
 const ProjectWorkspace = () => {
     const { id } = useParams();
@@ -22,6 +24,7 @@ const ProjectWorkspace = () => {
     const [memberRole, setMemberRole] = useState('Viewer');
     const [isInviting, setIsInviting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
+    const socketRef = useRef(null); // <--- ADD THIS
 
     const fetchWorkspaceData = useCallback(async () => {
         try {
@@ -43,8 +46,22 @@ const ProjectWorkspace = () => {
     }, [backendUrl, id, token, navigate]);
 
     useEffect(() => {
-        if (token && id) fetchWorkspaceData();
-    }, [token, id, fetchWorkspaceData]);
+        if (!token || !id) return;
+
+        fetchWorkspaceData();
+
+        // Connect to Project Workspace Socket
+        socketRef.current = io(backendUrl, { auth: { token } });
+        socketRef.current.emit("join_project_workspace", { projectId: id });
+
+        return () => {
+            if (socketRef.current) {
+                socketRef.current.emit("leave_project_workspace", { projectId: id });
+                socketRef.current.disconnect();
+                socketRef.current = null;
+            }
+        };
+    }, [token, id, fetchWorkspaceData, backendUrl]);
 
     const handleGenerate = async () => {
         if (!newPrompt.trim() || isGenerating) return;
@@ -264,6 +281,15 @@ const ProjectWorkspace = () => {
                 {activeTab === 'Prompt History' && <div className="space-y-4">{prompts.map(p => <div key={p._id} className="p-4 border dark:border-gray-700 rounded-xl"><p className="text-sm dark:text-white">{p.prompt}</p></div>)}</div>}
                 {activeTab === 'Activity' && <div className="space-y-3">{activities.map(a => <div key={a._id} className="text-xs dark:text-gray-300 p-2 border-b dark:border-gray-800">{a.user} - {a.action}</div>)}</div>}
             </div>
+            <Chatbox 
+                socket={socketRef.current} 
+                roomIdentifier={id} 
+                isPersistent={true} 
+                user={user} 
+                backendUrl={backendUrl}
+                token={token}
+                mode="panel"
+            />
         </div>
     );
 };
