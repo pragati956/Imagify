@@ -8,6 +8,7 @@ import connectDB from './config/mongodb.js';
 import userRouter from './routes/userRoutes.js';
 import imageRouter from './routes/imageRoutes.js';
 import projectRouter from './routes/projectRoutes.js';
+import messageModel from './models/messageModel.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -44,8 +45,61 @@ app.use('/api/projects', projectRouter);
 
 // --- REAL-TIME SOCKET.IO ENGINE ---
 const roomStates = {}; 
-
+const userLastMessageTime = new Map(); // Anti-spam tracker
 io.on("connection", (socket) => {
+
+  // --- CHATBOX LOGIC WITH ANTI-SPAM & 250 CHAR LIMIT ---
+  socket.on("send_message", async ({ roomIdentifier, isPersistent, text, userName, userId }) => {
+    // 1. Validation: Max 250 chars
+    if (!text || text.trim().length === 0 || text.length > 250) return;
+
+    // 2. Anti-Spam: 1.5 seconds cooldown
+    const now = Date.now();
+    const lastTime = userLastMessageTime.get(socket.id) || 0;
+    if (now - lastTime < 1500) {
+        return socket.emit("spam_warning", "You are sending messages too fast! Please slow down.");
+    }
+    userLastMessageTime.set(socket.id, now);
+
+    const messageData = {
+        _id: Date.now().toString(), // Temp ID for ephemeral
+        text: text.trim(),
+        userName,
+        userId,
+        createdAt: new Date()
+    };
+
+    if (isPersistent) {
+        // Save permanently to Project Database
+        try {
+            const savedMessage = await messageModel.create({
+                projectId: roomIdentifier,
+                userId,
+                userName,
+                text: text.trim()
+            });
+            messageData._id = savedMessage._id;
+            io.to(String(roomIdentifier)).emit("receive_message", messageData);
+        } catch (error) {
+            console.error("Failed to save project message", error);
+        }
+    } else {
+        // Ephemeral (Live Collaboration Room) - Disappears when room closes
+        io.to(roomIdentifier).emit("receive_message", messageData);
+    }
+  });
+
+  socket.on("chat_typing_start", ({ roomIdentifier, isPersistent, userId, userName }) => {
+    if (!roomIdentifier || !userId) return;
+    const room = isPersistent ? String(roomIdentifier) : roomIdentifier;
+    socket.to(room).emit("chat_typing_start", { userId, userName });
+  });
+
+  socket.on("chat_typing_stop", ({ roomIdentifier, isPersistent, userId }) => {
+    if (!roomIdentifier || !userId) return;
+    const room = isPersistent ? String(roomIdentifier) : roomIdentifier;
+    socket.to(room).emit("chat_typing_stop", { userId });
+  });
   
   // 1. REGISTER USER FOR PRIVATE NOTIFICATIONS (e.g., project invites)
   socket.on("register_user", (userId) => {
