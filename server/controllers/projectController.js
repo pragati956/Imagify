@@ -5,7 +5,29 @@ import promptHistoryModel from "../models/promptHistoryModel.js";
 import activityModel from "../models/activityModel.js";
 import userModel from "../models/userModel.js";
 import notificationModel from "../models/notificationModel.js";
+import messageModel from "../models/messageModel.js";
 
+// Fetch chat history for a project
+export const getProjectMessages = async (req, res) => {
+    try {
+        const { id } = req.params;
+        // Verify access
+        const project = await projectModel.findById(id);
+        if (!project) return res.status(404).json({ success: false, message: "Project not found" });
+
+        const isOwner = String(project.owner) === String(req.userId);
+        const isCollaborator = project.collaborators.some(c => String(c.user) === String(req.userId));
+
+        if (!isOwner && !isCollaborator) {
+            return res.status(403).json({ success: false, message: "Access denied" });
+        }
+
+        const messages = await messageModel.find({ projectId: id }).sort({ createdAt: 1 });
+        res.status(200).json({ success: true, messages });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
 export const createProject = async (req, res) => {
     try {
         const { title, description, category } = req.body;
