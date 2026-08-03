@@ -75,10 +75,10 @@ const Chatbox = ({ socket, roomIdentifier, isPersistent, user, backendUrl, token
     // Auto-scroll to bottom
     useEffect(() => {
         if (isOpen) {
-            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" , block: "end", inline: "nearest"});
             setUnreadCount(0);
         }
-    }, [messages, isOpen]);
+    }, [messages, isOpen, typingUsers]);
 
     const sendMessage = (e) => {
         e.preventDefault();
@@ -158,8 +158,8 @@ const Chatbox = ({ socket, roomIdentifier, isPersistent, user, backendUrl, token
 
     const chatWindow = (
         <div className="bg-white dark:bg-gray-800 w-full h-full rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="bg-blue-600 text-white p-4 flex justify-between items-center shadow-sm z-10">
+            {/* Header - Added shrink-0 */}
+            <div className="bg-blue-600 text-white p-4 flex justify-between items-center shadow-sm z-10 shrink-0">
                 <div>
                     <h3 className="font-semibold text-sm">Team Chat</h3>
                     <p className="text-[10px] text-blue-200">
@@ -182,7 +182,7 @@ const Chatbox = ({ socket, roomIdentifier, isPersistent, user, backendUrl, token
                     messages.map((msg, idx) => {
                         const isMe = String(msg.userId) === String(user?._id);
                         return (
-                            <div key={msg._id || idx} className={`flex flex-col max-w-[85%] ${isMe ? 'self-end items-end' : 'self-start items-start'}`}>
+                            <div key={msg._id || idx} className={`flex flex-col max-w-[85%] ${isMe ? 'self-end items-end' : 'self-start items-start'} shrink-0`}>
                                 <span className="text-[10px] text-gray-500 dark:text-gray-400 mb-0.5 px-1">{isMe ? 'You' : msg.userName}</span>
                                 <div className={`px-3 py-2 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-white dark:bg-gray-700 border border-gray-100 dark:border-gray-600 dark:text-white rounded-bl-sm shadow-sm'}`}>
                                     {msg.text}
@@ -192,11 +192,12 @@ const Chatbox = ({ socket, roomIdentifier, isPersistent, user, backendUrl, token
                     })
                 )}
                 {renderTypingCloud()}
-                <div ref={messagesEndRef} />
+                {/* Added a small spacer so the last bubble doesn't stick to the very bottom */}
+                <div ref={messagesEndRef} className="h-2 shrink-0" />
             </div>
 
-            {/* Input Area */}
-            <form onSubmit={sendMessage} className="p-3 bg-white dark:bg-gray-800 border-t dark:border-gray-700">
+            {/* Input Area - Added shrink-0 */}
+            <form onSubmit={sendMessage} className="p-3 bg-white dark:bg-gray-800 border-t dark:border-gray-700 shrink-0">
                 {inputText.length >= 240 && (
                     <div className="text-[10px] text-orange-500 mb-1 flex items-center gap-1 justify-end px-1">
                         <AlertCircle size={10} /> {250 - inputText.length} chars left
