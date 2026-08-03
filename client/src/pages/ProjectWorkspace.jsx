@@ -3,11 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { AppContext } from '../context/AppContext';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { motion as Motion, AnimatePresence } from 'framer-motion'; // Ensure framer-motion is installed
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { 
     Home, FolderOpen, Image as ImageIcon, History, Users, 
     Activity, Sparkles, Download, UserPlus, AlertCircle, 
-    Loader2, Shield, LogOut, Trash2, X, AlertTriangle 
+    Loader2, Shield, LogOut, Trash2, X, AlertTriangle, Calendar,
+    MessageSquare, ChevronUp, Minimize2
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import Chatbox from '../components/common/Chatbox';
@@ -29,6 +30,10 @@ const ProjectWorkspace = () => {
     const [memberRole, setMemberRole] = useState('Viewer');
     const [isInviting, setIsInviting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
+
+    // --- Fold / Unfold Chat State ---
+    const [isChatFolded, setIsChatFolded] = useState(false);
+
     const socketRef = useRef(null);
 
     // --- State for Reconfirmation Modal ---
@@ -38,12 +43,22 @@ const ProjectWorkspace = () => {
         message: '',
         icon: null,
         confirmText: '',
-        onConfirm: null, // Stores the function to execute
+        onConfirm: null,
         loading: false
     });
 
     const closeConfirmModal = () => {
         setConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null, loading: false }));
+    };
+
+    // Helper to format date strings smoothly
+    const formatDate = (dateString) => {
+        if (!dateString) return null;
+        return new Date(dateString).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+        });
     };
 
     const fetchWorkspaceData = useCallback(async () => {
@@ -230,7 +245,6 @@ const ProjectWorkspace = () => {
         });
     };
 
-
     if (isLoading) return <div className="max-w-7xl mx-auto py-8 px-4 flex flex-col items-center justify-center min-h-[70vh]"><Loader2 className="w-10 h-10 text-blue-600 animate-spin" /></div>;
     if (!project) return null;
 
@@ -259,7 +273,6 @@ const ProjectWorkspace = () => {
                 <div className="flex items-center justify-between mb-4 lg:mb-6 px-1">
                     <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white truncate">{project.title}</h2>
                     {isOwner && (
-                        // Changed to requestDeleteProject
                         <button onClick={requestDeleteProject} title="Delete Project" className="text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 p-2 rounded-lg transition">
                             <Trash2 size={18} />
                         </button>
@@ -357,48 +370,60 @@ const ProjectWorkspace = () => {
                                     <div>
                                         <p className="font-semibold text-sm dark:text-white">{project.owner?.name}</p>
                                         <p className="text-xs text-gray-500">{project.owner?.email}</p>
-                                    </div>
-                                </div>
-                                <span className="text-xs font-bold text-purple-600 bg-purple-50 px-3 py-1 rounded-full flex items-center gap-1"><Shield size={12} /> Owner</span>
-                            </div>
-
-                            {/* COLLABORATORS */}
-                            {project.collaborators?.map((collab) => (
-                                <div key={collab.user?._id || Math.random()} className="p-3.5 flex items-center justify-between border dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/50">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold">{collab.user?.name?.charAt(0) || 'U'}</div>
-                                        <div>
-                                            <p className="font-semibold text-sm dark:text-white">{collab.user?.name}</p>
-                                            <p className="text-xs text-gray-500">{collab.user?.email}</p>
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="flex items-center gap-3">
-                                        {isOwner ? (
-                                            <>
-                                                <select value={collab.role} onChange={(e) => handleRoleChange(collab.user._id, e.target.value)} className="text-xs border dark:border-gray-700 rounded p-1 dark:bg-gray-800 dark:text-white">
-                                                    <option value="Editor">Editor</option>
-                                                    <option value="Viewer">Viewer</option>
-                                                </select>
-                                                {/* Changed to requestRemoveMember */}
-                                                <button onClick={() => requestRemoveMember(collab.user._id, collab.user.name)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 p-1.5 rounded"><Trash2 size={14}/></button>
-                                            </>
-                                        ) : (
-                                            <span className="text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 px-2.5 py-1 rounded-md">{collab.role}</span>
+                                        {project.createdAt && (
+                                            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-1">
+                                                <Calendar size={11} /> Joined {formatDate(project.createdAt)}
+                                            </p>
                                         )}
                                     </div>
                                 </div>
-                            ))}
+                                <span className="text-xs font-bold text-purple-600 bg-purple-50 dark:bg-purple-950/50 px-3 py-1 rounded-full flex items-center gap-1"><Shield size={12} /> Owner</span>
+                            </div>
+
+                            {/* COLLABORATORS */}
+                            {project.collaborators?.map((collab) => {
+                                const joinDate = collab.joinedAt || collab.createdAt || project.createdAt;
+                                return (
+                                    <div key={collab.user?._id || Math.random()} className="p-3.5 flex items-center justify-between border dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/50">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-10 h-10 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold">
+                                                {collab.user?.name?.charAt(0) || 'U'}
+                                            </div>
+                                            <div>
+                                                <p className="font-semibold text-sm dark:text-white">{collab.user?.name}</p>
+                                                <p className="text-xs text-gray-500">{collab.user?.email}</p>
+                                                {joinDate && (
+                                                    <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-1">
+                                                        <Calendar size={11} /> Joined {formatDate(joinDate)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="flex items-center gap-3">
+                                            {isOwner ? (
+                                                <>
+                                                    <select value={collab.role} onChange={(e) => handleRoleChange(collab.user._id, e.target.value)} className="text-xs border dark:border-gray-700 rounded p-1 dark:bg-gray-800 dark:text-white">
+                                                        <option value="Editor">Editor</option>
+                                                        <option value="Viewer">Viewer</option>
+                                                    </select>
+                                                    <button onClick={() => requestRemoveMember(collab.user._id, collab.user.name)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 p-1.5 rounded"><Trash2 size={14}/></button>
+                                                </>
+                                            ) : (
+                                                <span className="text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 px-2.5 py-1 rounded-md">{collab.role}</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                         
                         {/* OWNER DELETE BUTTON / COLLABORATOR LEAVE BUTTON */}
                         {isOwner ? (
-                            // Changed to requestDeleteProject
                             <button onClick={requestDeleteProject} className="mt-8 flex items-center gap-2 text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 dark:bg-red-950/40 px-4 py-2 rounded-lg transition mx-auto border border-red-200 dark:border-red-900/50">
                                 <Trash2 size={16}/> Delete Project
                             </button>
                         ) : (
-                            // Changed to requestLeaveProject
                             <button onClick={requestLeaveProject} className="mt-8 flex items-center gap-2 text-sm font-semibold text-red-500 hover:text-red-600 bg-red-50 dark:bg-red-900/10 px-4 py-2 rounded-lg transition mx-auto border border-red-100 dark:border-red-900/30">
                                 <LogOut size={16}/> Leave Project
                             </button>
@@ -411,9 +436,18 @@ const ProjectWorkspace = () => {
                     <div className="space-y-3 overflow-y-auto max-h-[70vh] pr-1">
                         {activities.length > 0 ? (
                             activities.map(a => (
-                                <div key={a._id} className="text-xs dark:text-gray-300 p-2.5 border-b dark:border-gray-800 flex justify-between items-center">
+                                <div key={a._id || Math.random()} className="text-xs dark:text-gray-300 p-2.5 border-b dark:border-gray-800 flex justify-between items-center gap-4">
                                     <span><strong>{a.user}</strong>: {a.action}</span>
-                                    <span className="text-[10px] text-gray-400">{new Date(a.createdAt || a.timestamp).toLocaleTimeString()}</span>
+                                    <span className="text-[11px] text-gray-400 whitespace-nowrap">
+                                        {new Date(a.createdAt || a.timestamp).toLocaleString('en-IN', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            second: '2-digit',
+                                            hour12: true
+                                        })}
+                                    </span>
                                 </div>
                             ))
                         ) : (
@@ -423,16 +457,40 @@ const ProjectWorkspace = () => {
                 )}
             </div>
 
-            {/* LIVE WORKSPACE CHATBOX */}
-            <Chatbox 
-                socket={socketRef.current} 
-                roomIdentifier={id} 
-                isPersistent={true} 
-                user={user} 
-                backendUrl={backendUrl}
-                token={token}
-                mode="panel"
-            />
+            {/* LIVE WORKSPACE CHATBOX WITH FOLD/UNFOLD TOGGLE */}
+            <div className="flex flex-col shrink-0 transition-all duration-300 w-full lg:w-80 xl:w-96">
+                {isChatFolded ? (
+                    <button 
+                        onClick={() => setIsChatFolded(false)}
+                        className="flex items-center gap-2.5 bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-2xl shadow-lg font-medium text-sm transition-all self-start lg:self-auto border border-blue-500/30"
+                    >
+                        <MessageSquare size={18} />
+                        <span>Workspace Chat</span>
+                        <ChevronUp size={16} className="ml-1" />
+                    </button>
+                ) : (
+                    <div className="relative flex flex-col h-[650px] min-h-[550px] lg:h-full rounded-2xl overflow-hidden">
+                        {/* Fold Button properly positioned inside the blue header */}
+                        <button
+                            onClick={() => setIsChatFolded(true)}
+                            title="Fold Chat"
+                            className="absolute top-3.5 right-3.5 z-20 p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-all backdrop-blur-sm"
+                        >
+                            <Minimize2 size={16} />
+                        </button>
+
+                        <Chatbox 
+                            socket={socketRef.current} 
+                            roomIdentifier={id} 
+                            isPersistent={true} 
+                            user={user} 
+                            backendUrl={backendUrl}
+                            token={token}
+                            mode="panel"
+                        />
+                    </div>
+                )}
+            </div>
 
             {/* --- RECONFIRMATION MODAL --- */}
             <AnimatePresence>
@@ -442,7 +500,7 @@ const ProjectWorkspace = () => {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-                        onClick={(e) => e.target === e.currentTarget && !confirmModal.loading && closeConfirmModal()} // Close on backdrop click if not loading
+                        onClick={(e) => e.target === e.currentTarget && !confirmModal.loading && closeConfirmModal()}
                     >
                         <Motion.div 
                             initial={{ scale: 0.9, opacity: 0 }}
@@ -483,7 +541,6 @@ const ProjectWorkspace = () => {
                                 </div>
                             </div>
 
-                            {/* Close button in top right */}
                             <button 
                                 onClick={closeConfirmModal} 
                                 disabled={confirmModal.loading}

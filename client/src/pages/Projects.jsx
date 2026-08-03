@@ -34,7 +34,7 @@ const Projects = () => {
     
     // Modals state
     const [showModal, setShowModal] = useState(false);
-    const [deleteProjectId, setDeleteProjectId] = useState(null); // 🛑 Track project to delete
+    const [deleteProjectId, setDeleteProjectId] = useState(null);
 
     const [newProject, setNewProject] = useState({ 
         title: '', 
@@ -108,7 +108,7 @@ const Projects = () => {
             if (data.success) {
                 toast.success("Project deleted successfully!");
                 setProjects(prev => prev.filter(proj => proj._id !== deleteProjectId));
-                setDeleteProjectId(null); // Close modal
+                setDeleteProjectId(null);
             } else {
                 toast.error(data.message || "Failed to delete project");
             }
@@ -185,8 +185,16 @@ const Projects = () => {
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                     {projects.map((proj) => {
-                        const formattedDate = proj.updatedAt 
-                            ? new Date(proj.updatedAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
+                        // ⏱️ Formats Date + Time (e.g., "12 Oct 2024, 02:30 PM")
+                        const formattedDateTime = proj.updatedAt || proj.createdAt
+                            ? new Date(proj.updatedAt || proj.createdAt).toLocaleString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: true
+                              })
                             : 'Recently';
 
                         return (
@@ -212,11 +220,11 @@ const Projects = () => {
                                         {proj.category || 'General'}
                                     </span>
 
-                                    {/* 🗑️ Delete Button (Open Custom Delete Modal) */}
+                                    {/* Delete Button */}
                                     <button
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            setDeleteProjectId(proj._id); // Open custom delete confirmation
+                                            setDeleteProjectId(proj._id);
                                         }}
                                         title="Delete Project"
                                         className="absolute top-2 left-2 p-1.5 bg-red-600/90 hover:bg-red-600 text-white rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-200 shadow-md backdrop-blur-sm flex items-center justify-center"
@@ -240,9 +248,9 @@ const Projects = () => {
                                             <Users size={12} className="text-blue-500" /> 
                                             {(proj.collaborators?.length || 0) + 1} Member{(proj.collaborators?.length || 0) > 0 ? 's' : ''}
                                         </span>
-                                        <span className="flex items-center gap-1">
+                                        <span className="flex items-center gap-1 text-[11px]">
                                             <Calendar size={11} />
-                                            {formattedDate}
+                                            {formattedDateTime}
                                         </span>
                                     </div>
                                 </div>

@@ -18,24 +18,28 @@ import cross_icon from './cross_icon.svg'
 import star_group from './star_group.png'
 import credit_star from './credit_star.svg'
 import profile_icon from './profile_icon.png'
-import a from './a.jpg';
-import b from './b.jpg';
-import c from './c.jpg';
-import d from './d.jpg';
-import e from './e.jpg';
-import f from './f.jpg';
-import g from './g.jpg';
-import h from './h.jpg';
+import a from './a.jpg'
+import b from './b.jpg'
+import c from './c.jpg'
+import d from './d.jpg'
+import e from './e.jpg'
+import f from './f.jpg'
+import g from './g.jpg'
+import h from './h.jpg'
+import pragati from './pragati.jpg'
+import sandipan from './sandipan.jpg'
 
 export const assets = {
-  a,
-  b,
-  c,
-  d,
-  e,
-  f,
-  g,h,
-
+    a,
+    b,
+    c,
+    d,
+    e,
+    f,
+    g,
+    h,
+    pragati,
+    sandipan,
     logo,
     logo_icon,
     facebook_icon,
@@ -69,31 +73,31 @@ export const stepsData = [
       description: 'Instantly download your creation or share it with the world directly from our platform.',
       icon: step_icon_3,
     },
-  ];
+];
 
 export const testimonialsData = [
     {
-        image:profile_img_1,
-        name:'Emma Wilson',
-        role:'Digital Artist',
-        stars:5,
-        text:`Imagify has completely transformed my creative workflow. The AI-generated images are incredibly detailed, and the prompt optimization feature helps me achieve professional-quality results with minimal effort.`
+        image: profile_img_1,
+        name: 'Emma Wilson',
+        role: 'Digital Artist',
+        stars: 5,
+        text: `Imagify has completely transformed my creative workflow. The AI-generated images are incredibly detailed, and the prompt optimization feature helps me achieve professional-quality results with minimal effort.`
     },
     {
-        image:profile_img_2,
-        name:'Richard Nelson',
-        role:'Content Creator',
-        stars:4,
-        text:`I use Imagify almost every day for social media content. The interface is clean, image generation is fast, and the AI-enhanced prompts consistently produce better and more creative results.`
+        image: profile_img_2,
+        name: 'Richard Nelson',
+        role: 'Content Creator',
+        stars: 4,
+        text: `I use Imagify almost every day for social media content. The interface is clean, image generation is fast, and the AI-enhanced prompts consistently produce better and more creative results.`
     },
     {
-        image:profile_img_1,
-        name:'Donald Jackman',
-        role:' Graphic Designer',
-        stars:5,
-        text:`I've been using bg.removal for nearly two years, primarily for Instagram, and it has been incredibly user-friendly, making my work much easier.`
+        image: profile_img_1,
+        name: 'Donald Jackman',
+        role: 'Graphic Designer',
+        stars: 5,
+        text: `I've been using bg.removal for nearly two years, primarily for Instagram, and it has been incredibly user-friendly, making my work much easier.`
     },
-]
+];
 
 export const plans = [
     {
@@ -114,4 +118,4 @@ export const plans = [
       credits: 5000,
       desc: 'Best for enterprise use.'
     },
-  ]
+];

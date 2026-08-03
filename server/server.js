@@ -24,7 +24,7 @@ const io = new Server(httpServer, {
   }
 });
 
-// Attach Socket.IO instance to Express app (enables use in controllers via req.app.get('io'))
+// Attach Socket.IO instance to Express app
 app.set('io', io);
 
 // Middleware
@@ -43,17 +43,42 @@ app.use('/api/user', userRouter);
 app.use('/api/image', imageRouter);
 app.use('/api/projects', projectRouter);
 
+// --- PROFANITY & OFFENSIVE LANGUAGE PATTERN ---
+// --- PROFANITY, SLURS & SEXUALLY EXPLICIT LANGUAGE PATTERN ---
+const OFFENSIVE_WORDS_PATTERN = new RegExp(
+  '\\b(' +
+  [
+    // Profanity & Slurs
+    'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'cunt', 'dick', 'pussy', 'cock', 'prick', 'twat', 'motherfucker',
+    'nigger', 'nigga', 'faggot', 'retard', 'whore', 'slut', 'chink', 'spic', 'kike', 'kyke',
+    'f\\*ck', 'sh\\*t', 'b\\*tch', 'a\\*\\*hole', 'fuk', 'fck', 'sh1t', 'b1tch',
+
+    // Sexually Explicit Terms
+    'sex', 'porn', 'porno', 'pornography', 'penis', 'vagina', 'orgasm', 'ejaculate', 'cum',
+    'blowjob', 'handjob', 'dildo', 'anal', 'clitoris', 'deepthroat', 'hentai', 'horny',
+    'masturbate', 'masturbation', 'boobs', 'tits', 'intercourse'
+  ].join('|') +
+  ')\\b',
+  'i'
+);
+
 // --- REAL-TIME SOCKET.IO ENGINE ---
 const roomStates = {}; 
 const userLastMessageTime = new Map(); // Anti-spam tracker
+
 io.on("connection", (socket) => {
 
-  // --- CHATBOX LOGIC WITH ANTI-SPAM & 250 CHAR LIMIT ---
+  // --- CHATBOX LOGIC WITH ANTI-SPAM, PROFANITY FILTER & 250 CHAR LIMIT ---
   socket.on("send_message", async ({ roomIdentifier, isPersistent, text, userName, userId }) => {
     // 1. Validation: Max 250 chars
     if (!text || text.trim().length === 0 || text.length > 250) return;
 
-    // 2. Anti-Spam: 1.5 seconds cooldown
+    // 2. 🛡️ SERVER-SIDE OFFENSIVE LANGUAGE FILTER
+    if (OFFENSIVE_WORDS_PATTERN.test(text)) {
+      return socket.emit("spam_warning", "Offensive or inappropriate language is prohibited!");
+    }
+
+    // 3. Anti-Spam: 1.5 seconds cooldown
     const now = Date.now();
     const lastTime = userLastMessageTime.get(socket.id) || 0;
     if (now - lastTime < 1500) {
@@ -84,7 +109,7 @@ io.on("connection", (socket) => {
             console.error("Failed to save project message", error);
         }
     } else {
-        // Ephemeral (Live Collaboration Room) - Disappears when room closes
+        // Ephemeral (Live Collaboration Room)
         io.to(roomIdentifier).emit("receive_message", messageData);
     }
   });
@@ -101,14 +126,14 @@ io.on("connection", (socket) => {
     socket.to(room).emit("chat_typing_stop", { userId });
   });
   
-  // 1. REGISTER USER FOR PRIVATE NOTIFICATIONS (e.g., project invites)
+  // 1. REGISTER USER FOR PRIVATE NOTIFICATIONS
   socket.on("register_user", (userId) => {
     if (userId) {
       socket.join(String(userId));
     }
   });
 
-  // 2. JOIN PROJECT WORKSPACE (For ProjectWorkspace.jsx real-time updates)
+  // 2. JOIN PROJECT WORKSPACE
   socket.on("join_project_workspace", ({ projectId }) => {
     if (projectId) {
       socket.join(String(projectId));
@@ -130,7 +155,6 @@ io.on("connection", (socket) => {
       roomStates[roomId] = { prompt: "", users: [] };
     }
     
-    // Prevent duplicate entries for the same socket connection
     if (!roomStates[roomId].users.some(u => u.id === socket.id)) {
       roomStates[roomId].users.push({ id: socket.id, name: userName || 'Anonymous' });
     }
@@ -182,7 +206,6 @@ io.on("connection", (socket) => {
         users: roomStates[roomId].users
       });
 
-      // Memory Cleanup: Delete empty room state
       if (roomStates[roomId].users.length === 0) {
         delete roomStates[roomId];
       }
@@ -203,7 +226,6 @@ io.on("connection", (socket) => {
           users: roomStates[roomId].users
         });
 
-        // Memory Cleanup: Delete empty room state
         if (roomStates[roomId].users.length === 0) {
           delete roomStates[roomId];
         }
@@ -211,7 +233,6 @@ io.on("connection", (socket) => {
     }
   });
 });
-// --- END SOCKET ENGINE ---
 
 // Healthcheck Endpoint
 app.get('/', (req, res) => {

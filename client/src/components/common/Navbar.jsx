@@ -65,19 +65,20 @@ const Navbar = () => {
     <header className="sticky top-0 z-50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl shadow-sm border-b border-gray-100 dark:border-gray-800 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
         
-        {/* LOGO & AI STUDIO BADGE */}
+        {/* LOGO & AI STUDIO BADGE (ALIGNED BELOW 'IMAGIFY' TEXT) */}
         <Link 
           to="/" 
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} 
-          className="flex flex-col items-start gap-0.5 group cursor-pointer select-none"
+          className="flex flex-col items-start group cursor-pointer select-none"
         >
           <img 
             src={assets.logo} 
             alt="Imagify Logo" 
             className="w-24 sm:w-28 lg:w-32 hover:scale-105 transition-transform duration-300 dark:brightness-0 dark:invert object-contain" 
           />
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9px] sm:text-[10px] font-semibold rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/20 tracking-wider uppercase transition-transform group-hover:scale-105 whitespace-nowrap">
-            <Sparkles size={10} className="text-blue-200" /> AI Studio
+          {/* ml-6 sm:ml-7 lg:ml-8 shifts the badge right under the 'Imagify' text */}
+          <span className="ml-6 sm:ml-7 lg:ml-8 inline-flex items-center gap-1 px-2 py-0.5 text-[8px] sm:text-[9px] font-semibold rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/20 tracking-wider uppercase transition-transform group-hover:scale-105 whitespace-nowrap -mt-0.5">
+            <Sparkles size={9} className="text-blue-200" /> AI Studio
           </span>
         </Link>
 
@@ -162,7 +163,7 @@ const Navbar = () => {
               </p>
             </button>
 
-            {/* USER PROFILE DROPDOWN WITH NAME BELOW ICON */}
+            {/* USER PROFILE DROPDOWN */}
             <div className="relative flex flex-col items-center" ref={dropdownRef}>
               <button 
                 onClick={() => setOpen(!open)}
