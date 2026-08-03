@@ -6,21 +6,17 @@ import { assets } from "../../assets/assets";
 
 const developers = [
   {
-    name: "Sandipan Ray",
-    role: "Full Stack & AI Developer",
-    bio: "Currently pursuing MCA at MNNIT Allahabad. Enthusiastic about exploring AI and full-stack engineering, actively learning by building end-to-end AI-powered projects. Contributed to both user interface design on the frontend and server-side architecture on the backend.",
-    avatar: assets.sandipan,
-    github: "https://github.com/notoveryet-51",
-    linkedin: "https://www.linkedin.com/in/sandipan-ray14/",
-  },
+  name: "Sandipan Ray",
+  role: "Full Stack & AI Developer | MCA @ MNNIT Allahabad",
+  bio: "Specializing in building intelligent, end-to-end web applications, the focus spans everything from intuitive frontend interfaces to robust, scalable backend architectures.\n\nDeeply passionate about Competitive Programming, a strong algorithmic background is leveraged to write clean, highly optimized code. Whether integrating complex AI models into practical tools or fine-tuning system performance, the goal is always turning challenging computational problems into reliable software.",
+  avatar: assets.sandipan,
+},
   {
-    name: "Pragati Singh",
-    role: "Full Stack & AI Developer",
-    bio: "Currently pursuing MCA at MNNIT Allahabad. Passionate about mastering AI technologies through practical full-stack project development. Worked closely on both responsive frontend experiences and robust backend APIs to bring AI-driven applications to life.",
-    avatar: assets.pragati,
-    github: "https://github.com/pragati956",
-    linkedin: "https://www.linkedin.com/in/pragati-singh0208/",
-  }
+  name: "Pragati Singh",
+  role: "Full Stack & AI Developer | MCA @ MNNIT Allahabad",
+  bio: "A Full Stack and AI Developer operating at MNNIT Allahabad, dedicated to building high-performance, intelligent digital systems. Focused on driving product innovation through a blend of creative conceptualization and robust technical execution.\n\nKey areas of specialization include executing client-side UI optimizations for maximum speed and responsiveness, architecting secure server-side APIs, and managing end-to-end AI integrations.",
+  avatar: assets.pragati,
+}
 ];
 
 const DeveloperSection = () => {
@@ -89,28 +85,6 @@ const DeveloperSection = () => {
               <p className="text-gray-600 dark:text-gray-300 text-sm sm:text-base leading-relaxed mb-6">
                 {dev.bio}
               </p>
-            </div>
-
-            {/* Social Links */}
-            <div className="flex items-center gap-3 pt-5 border-t border-gray-200 dark:border-gray-700/60">
-              <a
-                href={dev.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${dev.name} GitHub`}
-                className="flex-1 flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 hover:text-black dark:hover:text-white bg-white dark:bg-gray-700/60 hover:bg-gray-100 dark:hover:bg-gray-700 py-2.5 px-4 rounded-xl border border-gray-200 dark:border-gray-700 transition-all duration-200 shadow-sm"
-              >
-                <FaGithub size={18} /> GitHub
-              </a>
-              <a
-                href={dev.linkedin}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${dev.name} LinkedIn`}
-                className="flex-1 flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 py-2.5 px-4 rounded-xl transition-all duration-200 shadow-sm shadow-blue-500/20"
-              >
-                <FaLinkedin size={18} /> LinkedIn
-              </a>
             </div>
           </Motion.div>
         ))}

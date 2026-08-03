@@ -26,7 +26,7 @@ import e from './e.jpg'
 import f from './f.jpg'
 import g from './g.jpg'
 import h from './h.jpg'
-import pragati from './pragati.jpg'
+import pragati from './pragati.jpeg'
 import sandipan from './sandipan.jpg'
 
 export const assets = {
