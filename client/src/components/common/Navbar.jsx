@@ -9,6 +9,7 @@ import { toast } from "react-toastify";
 const Navbar = () => {
   const [open, setOpen] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
+  const [dropdownStyle, setDropdownStyle] = useState({});
   const [notifications, setNotifications] = useState([]);
   const dropdownRef = useRef(null);
   const notifRef = useRef(null);
@@ -61,6 +62,29 @@ const Navbar = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    const updateDropdownStyle = () => {
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      // On very small screens use full-width with small side padding
+      if (vw <= 420) {
+        let topPos = 64;
+        try {
+          const rect = notifRef.current?.getBoundingClientRect();
+          if (rect) topPos = Math.round(rect.bottom + 8);
+        } catch (e) {
+          // ignore
+        }
+        setDropdownStyle({ position: "fixed", left: "8px", right: "8px", width: "auto", top: `${topPos}px` });
+      } else {
+        setDropdownStyle({ position: "absolute", left: "auto", right: "0px", width: "min(92vw,320px)" });
+      }
+    };
+
+    updateDropdownStyle();
+    window.addEventListener("resize", updateDropdownStyle);
+    return () => window.removeEventListener("resize", updateDropdownStyle);
+  }, []);
+
   return (
     <header className="sticky top-0 z-50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl shadow-sm border-b border-gray-100 dark:border-gray-800 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
@@ -102,7 +126,10 @@ const Navbar = () => {
 
               {/* NOTIFICATION BOX */}
               {showNotif && (
-                <div className="absolute right-0 sm:right-0 top-12 z-50 w-[290px] sm:w-80 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl overflow-hidden">
+                <div
+                  className="absolute top-12 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl overflow-hidden"
+                  style={{ position: "absolute", ...dropdownStyle }}
+                >
                   <div className="p-3 border-b dark:border-gray-700 font-semibold text-gray-800 dark:text-white text-xs sm:text-sm flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/50">
                     <span>Notifications</span>
                     {notifications.length > 0 && (
